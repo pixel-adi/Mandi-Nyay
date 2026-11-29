@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ShieldCheck, Database, Globe, Trash2, Mic, LogIn, LogOut } from "lucide-react";
+import React, { useState } from "react";
+import { ShieldCheck, Database, Globe, Trash2, Mic } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { Locale } from "@/lib/i18n/dictionaries";
-import { isSupabaseConfigured } from "@/db/supabase-config";
-import { createSupabaseBrowserClient } from "@/auth/supabase-browser";
 import { clearLocalSales } from "@/db/local-history";
 import { cn } from "@/lib/cn";
 
@@ -21,40 +19,6 @@ const LOCALES: Array<{ code: Locale; label: string }> = [
 export default function ProfilePage() {
   const { locale, setLocale } = useLocale();
   const [cleared, setCleared] = useState(false);
-  const [email, setEmail] = useState("");
-  const [authStatus, setAuthStatus] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const supabaseReady = isSupabaseConfigured();
-
-  useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
-    supabase.auth.getUser().then(({ data }) => {
-      setUserEmail(data.user?.email ?? null);
-    });
-  }, []);
-
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase || !email.trim()) return;
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-    });
-    setAuthStatus(
-      error
-        ? error.message
-        : "Check your email for the Supabase sign-in link."
-    );
-  };
-
-  const handleSignOut = async () => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setUserEmail(null);
-    setAuthStatus("Signed out. Local Trial Mode remains available.");
-  };
 
   const handleClearLocal = () => {
     clearLocalSales();
@@ -71,11 +35,11 @@ export default function ProfilePage() {
             Profile & Privacy
           </h1>
           <p className="text-xs text-[var(--mn-muted-text)]">
-            Language, trial storage, and microphone privacy controls
+            Language, open preview storage, and microphone privacy controls
           </p>
         </div>
 
-        {/* Account / Sync Status */}
+        {/* Open Preview Mode */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -84,50 +48,13 @@ export default function ProfilePage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs text-[var(--mn-muted-text)]">
-            <div className="inline-flex rounded-full bg-[var(--mn-warm-accent-soft)] px-3 py-1 font-semibold text-[var(--mn-dark-text)]">
-              {supabaseReady
-                ? "Supabase Cloud Sync Configured"
-                : "Local Trial Mode (Supabase keys not set)"}
+            <div className="inline-flex rounded-full bg-[var(--mn-soft-green)] px-3 py-1 font-semibold text-[var(--mn-primary)]">
+              Open Preview Mode — No Login Required
             </div>
             <p>
-              {supabaseReady
-                ? "Your confirmed records can sync privately to your Supabase account with Row Level Security."
-                : "You can test all voice, review, reconciliation, and history features locally without signing in. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable cloud sync."}
+              All voice, review, reconciliation, receipt comparison, PDF export,
+              and history features are immediately accessible without sign-in.
             </p>
-            {supabaseReady && (
-              <div className="pt-2 space-y-2 border-t border-[var(--mn-border)]">
-                {userEmail ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[var(--mn-dark-text)]">
-                      Signed in: {userEmail}
-                    </span>
-                    <Button size="sm" variant="outline" onClick={handleSignOut}>
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>Sign Out</span>
-                    </Button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSignIn} className="flex gap-2">
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="farmer@example.com"
-                      className="min-h-10 flex-1 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-xs"
-                    />
-                    <Button type="submit" size="sm">
-                      <LogIn className="h-3.5 w-3.5" />
-                      <span>Sign In</span>
-                    </Button>
-                  </form>
-                )}
-                {authStatus && (
-                  <p className="text-[11px] text-[var(--mn-primary)]">
-                    {authStatus}
-                  </p>
-                )}
-              </div>
-            )}
           </CardContent>
         </Card>
 
@@ -184,8 +111,8 @@ export default function ProfilePage() {
               <Trash2 className="h-4 w-4" />
               <span>
                 {cleared
-                  ? "Local Trial History Cleared"
-                  : "Clear Local Trial History"}
+                  ? "Local History Cleared"
+                  : "Clear Local History"}
               </span>
             </Button>
           </CardContent>
