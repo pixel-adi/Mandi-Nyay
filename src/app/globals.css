@@ -1,26 +1,71 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --mn-primary: #245C43;
+  --mn-primary-hover: #1D4B36;
+  --mn-soft-green: #E9F2E9;
+  --mn-background: #FAF8F2;
+  --mn-surface: #FFFFFF;
+  --mn-warm-accent: #E3A852;
+  --mn-warm-accent-soft: #FDF3E1;
+  --mn-dark-text: #25342C;
+  --mn-muted-text: #516158;
+  --mn-border: #D9E2DA;
+  --mn-danger: #B83A2D;
+  --mn-danger-soft: #FCECE9;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: var(--mn-primary);
+  --color-primary-hover: var(--mn-primary-hover);
+  --color-soft-green: var(--mn-soft-green);
+  --color-background: var(--mn-background);
+  --color-surface: var(--mn-surface);
+  --color-accent: var(--mn-warm-accent);
+  --color-accent-soft: var(--mn-warm-accent-soft);
+  --color-foreground: var(--mn-dark-text);
+  --color-muted: var(--mn-muted-text);
+  --color-border: var(--mn-border);
+  --color-danger: var(--mn-danger);
+  --color-danger-soft: var(--mn-danger-soft);
+
+  --font-sans: var(--font-plus-jakarta), var(--font-noto-devanagari), system-ui, -apple-system, sans-serif;
+  --font-devanagari: var(--font-noto-devanagari), var(--font-plus-jakarta), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--mn-background);
+  color: var(--mn-dark-text);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Minimum comfortable touch targets & focus rings for accessibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--mn-primary);
+  outline-offset: 2px;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.animate-pulse-ring {
+  animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
