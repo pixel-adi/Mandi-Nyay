@@ -10,6 +10,8 @@ import {
   Sparkles,
   Trash2,
   AlertCircle,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { StepProgress } from "@/components/layout/step-progress";
@@ -105,9 +107,11 @@ function getPresetDefaults(preset: string | null) {
 
 function ReviewTransactionForm({ preset }: { preset: string | null }) {
   const router = useRouter();
-  const { t } = useLocale();
-  const { draft, dispatchEvent, setReconciliation } = useTransactionDraft();
+  const { t, locale } = useLocale();
+  const { draft, dispatchEvents, setReconciliation } =
+    useTransactionDraft();
   const initial = getPresetDefaults(preset);
+  const [speaking, setSpeaking] = useState(false);
 
   const [cropName, setCropName] = useState(
     initial?.cropName ?? draft.cropName?.value ?? ""
@@ -239,18 +243,62 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
       }
 
       const now = new Date().toISOString();
-      dispatchEvent({
-        type: "SALE_FIELD_UPDATED",
-        field: "cropName",
-        value: cropName.trim(),
-        source: "manual",
-        timestamp: now,
-      });
-      dispatchEvent({
-        type: "SALE_RECONCILED",
-        outcome: data.breakdown.outcome,
-        timestamp: now,
-      });
+      dispatchEvents([
+        {
+          type: "SALE_FIELD_UPDATED",
+          field: "cropName",
+          value: cropName.trim(),
+          source: "manual",
+          timestamp: now,
+        },
+        ...(grossWeight.trim()
+          ? [
+              {
+                type: "SALE_FIELD_UPDATED" as const,
+                field: "grossWeight" as const,
+                value: grossWeight.trim(),
+                source: "manual" as const,
+                timestamp: now,
+              },
+            ]
+          : []),
+        {
+          type: "SALE_FIELD_UPDATED",
+          field: "weightUnit",
+          value: weightUnit,
+          source: "manual",
+          timestamp: now,
+        },
+        {
+          type: "SALE_FIELD_UPDATED",
+          field: "ratePerUnit",
+          value: ratePerUnit.trim(),
+          source: "manual",
+          timestamp: now,
+        },
+        {
+          type: "SALE_FIELD_UPDATED",
+          field: "rateUnit",
+          value: rateUnit,
+          source: "manual",
+          timestamp: now,
+        },
+        ...cleanPayments.map((p) => ({
+          type: "SALE_PAYMENT_ADDED" as const,
+          payment: {
+            id: p.id,
+            amount: p.amount,
+            mode: p.mode,
+            confirmed: true,
+          },
+          timestamp: now,
+        })),
+        {
+          type: "SALE_RECONCILED",
+          outcome: data.breakdown.outcome,
+          timestamp: now,
+        },
+      ]);
       setReconciliation(data.breakdown);
       router.push("/reconcile");
     } catch {
@@ -259,6 +307,43 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
       setSubmitting(false);
     }
   };
+
+  const handleListenSummary = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const w = grossWeight || netWeight || "0";
+    const r = ratePerUnit || "0";
+    const p = payments[0]?.amount || "0";
+    const text =
+      locale === "hi"
+        ? `${cropName || "फसल"}, वजन ${w} ${weightUnit}, भाव ${r} रुपये, मिले ${p} रुपये।`
+        : locale === "mr"
+          ? `${cropName || "पीक"}, वजन ${w} ${weightUnit}, दर ${r} रुपये, मिळाले ${p} रुपये.`
+          : `${cropName || "Crop"}, weight ${w} ${weightUnit}, rate ${r} rupees, received ${p} rupees.`;
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = locale === "hi" ? "hi-IN" : locale === "mr" ? "mr-IN" : "en-IN";
+    utt.onend = () => setSpeaking(false);
+    utt.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    window.speechSynthesis.speak(utt);
+  };
+
+  const conversionHint =
+    grossWeight &&
+    !Number.isNaN(Number(grossWeight)) &&
+    Number(grossWeight) > 0 &&
+    weightUnit !== rateUnit
+      ? weightUnit === "kg" && rateUnit === "quintal"
+        ? `= ${(Number(grossWeight) / 100).toFixed(2)} quintals`
+        : weightUnit === "quintal" && rateUnit === "kg"
+          ? `= ${(Number(grossWeight) * 100).toFixed(0)} kg`
+          : null
+      : null;
 
   return (
     <div className="space-y-5">
@@ -281,6 +366,33 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
           <span>{t.review.voiceBtn}</span>
         </Link>
       </div>
+
+      {/* Listen & Confirm Audio Summary Card */}
+      <button
+        type="button"
+        onClick={handleListenSummary}
+        className="flex w-full items-center gap-3.5 rounded-2xl bg-[var(--mn-soft-green)] p-4 text-left transition-colors hover:bg-[#dcead9] cursor-pointer"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mn-primary)] text-white">
+          {speaking ? (
+            <VolumeX className="h-5 w-5" />
+          ) : (
+            <Volume2 className="h-5 w-5" />
+          )}
+        </span>
+        <div>
+          <p className="text-sm font-bold text-[var(--mn-dark-text)]">
+            {speaking ? t.reconcile.stopListenBtn : t.reconcile.listenBtn}
+          </p>
+          <p className="text-xs text-[var(--mn-muted-text)]">
+            {locale === "hi"
+              ? "गणना से पहले अपना पूरा हिसाब सुनकर जांचें"
+              : locale === "mr"
+                ? "हिशोबापूर्वी तुमचा संपूर्ण तपशील ऐकून तपासा"
+                : "Hear your entered figures read back before calculating"}
+          </p>
+        </div>
+      </button>
 
       {/* Explicit Demo Preset Loader */}
       <button
@@ -355,6 +467,11 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
                   placeholder="25"
                   className="min-h-11 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-sm"
                 />
+                {conversionHint && (
+                  <p className="mt-1 text-[11px] font-medium text-[var(--mn-primary)]">
+                    {conversionHint}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">

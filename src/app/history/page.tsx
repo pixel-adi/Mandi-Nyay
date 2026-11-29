@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   deleteLocalSale,
   filterSavedSales,
+  saveLocalSale,
   type HistoryOutcomeFilter,
   type HistoryPeriodFilter,
 } from "@/db/local-history";
@@ -49,6 +50,55 @@ export default function HistoryPage() {
 
   const handleDelete = (id: string) => {
     deleteLocalSale(id);
+    window.dispatchEvent(new Event("mandi-nyay-history-change"));
+  };
+
+  const handleLoadSampleHistory = () => {
+    const now = new Date().toISOString();
+    saveLocalSale({
+      id: "demo_wheat_rabi",
+      cropName: "Wheat (गेहूँ)",
+      createdAt: now,
+      weightLabel: "25 quintal",
+      rateLabel: "₹2,400/quintal",
+      receiptSource: "voice",
+      source: "local-trial",
+      breakdown: {
+        outcome: "UNEXPLAINED_SHORTFALL",
+        grossAmount: "60000.00",
+        quantityDeductionAmount: "2400.00",
+        monetaryDeductionAmount: "2000.00",
+        expectedPayment: "55600.00",
+        totalReceived: "53000.00",
+        pendingPromisedAmount: "0.00",
+        difference: "2600.00",
+        effectiveWeightKg: "2400.00",
+        warnings: [],
+        missingFields: [],
+      },
+    });
+    saveLocalSale({
+      id: "demo_onion_rabi",
+      cropName: "Onion (प्याज)",
+      createdAt: now,
+      weightLabel: "40 quintal",
+      rateLabel: "₹1,500/quintal",
+      receiptSource: "manual",
+      source: "local-trial",
+      breakdown: {
+        outcome: "PARTIALLY_PAID",
+        grossAmount: "60000.00",
+        quantityDeductionAmount: "0.00",
+        monetaryDeductionAmount: "1000.00",
+        expectedPayment: "59000.00",
+        totalReceived: "29000.00",
+        pendingPromisedAmount: "30000.00",
+        difference: "30000.00",
+        effectiveWeightKg: "4000.00",
+        warnings: [],
+        missingFields: [],
+      },
+    });
     window.dispatchEvent(new Event("mandi-nyay-history-change"));
   };
 
@@ -220,6 +270,19 @@ export default function HistoryPage() {
               >
                 {t.history.tryDemoBtn}
               </Link>
+              {sales.length === 0 && (
+                <button
+                  type="button"
+                  onClick={handleLoadSampleHistory}
+                  className="inline-flex min-h-10 items-center rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 py-1.5 text-xs font-semibold text-[var(--mn-dark-text)] cursor-pointer hover:bg-[var(--mn-soft-green)]/30"
+                >
+                  {locale === "hi"
+                    ? "नमूना इतिहास भरें (डेमो)"
+                    : locale === "mr"
+                      ? "नमुना इतिहास भरा (डेमो)"
+                      : "Load Sample History (Demo)"}
+                </button>
+              )}
             </CardContent>
           </Card>
         ) : (

@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useReducer, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { applyTransactionEvent, createEmptyDraft } from "./reducer";
 import type { SaleDraft, TransactionEvent } from "./events";
 import type { ReconciliationBreakdown } from "@/finance/types";
@@ -17,17 +25,81 @@ interface TransactionContextValue {
 
 const TransactionContext = createContext<TransactionContextValue | null>(null);
 
-function draftReducer(state: SaleDraft, event: TransactionEvent): SaleDraft {
-  return applyTransactionEvent(state, event);
+const SESSION_KEY = "mandi_nyay_active_session_v1";
+
+interface SessionState {
+  draft: SaleDraft;
+  reconciliation: ReconciliationBreakdown | null;
+}
+
+type Action =
+  | TransactionEvent
+  | { type: "__HYDRATE__"; session: SessionState }
+  | { type: "__SET_RECONCILIATION__"; breakdown: ReconciliationBreakdown | null };
+
+function sessionReducer(state: SessionState, action: Action): SessionState {
+  if (action.type === "__HYDRATE__") {
+    return action.session;
+  }
+  if (action.type === "__SET_RECONCILIATION__") {
+    return { ...state, reconciliation: action.breakdown };
+  }
+  const nextDraft = applyTransactionEvent(state.draft, action);
+  return {
+    draft: nextDraft,
+    reconciliation:
+      action.type === "SALE_DRAFT_CREATED" ? null : state.reconciliation,
+  };
 }
 
 export function TransactionProvider({ children }: { children: React.ReactNode }) {
-  const [draft, dispatch] = useReducer(draftReducer, undefined, () =>
-    createEmptyDraft("draft_initial")
-  );
+  const [session, dispatch] = useReducer(sessionReducer, undefined, () => ({
+    draft: createEmptyDraft("draft_initial"),
+    reconciliation: null,
+  }));
   const [events, setEvents] = useState<TransactionEvent[]>([]);
-  const [reconciliation, setReconciliation] =
-    useState<ReconciliationBreakdown | null>(null);
+  const skipNextSaveRef = useRef(true);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SessionState>;
+        if (parsed.draft) {
+          dispatch({
+            type: "__HYDRATE__",
+            session: {
+              draft: parsed.draft,
+              reconciliation: parsed.reconciliation ?? null,
+            },
+          });
+          return;
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+    skipNextSaveRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [session]);
+
+  const setReconciliation = useCallback(
+    (breakdown: ReconciliationBreakdown | null) => {
+      dispatch({ type: "__SET_RECONCILIATION__", breakdown });
+    },
+    []
+  );
 
   const dispatchEvent = useCallback((event: TransactionEvent) => {
     dispatch(event);
@@ -50,15 +122,14 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
     };
     dispatch(ev);
     setEvents([ev]);
-    setReconciliation(null);
   }, []);
 
   return (
     <TransactionContext.Provider
       value={{
-        draft,
+        draft: session.draft,
         events,
-        reconciliation,
+        reconciliation: session.reconciliation,
         setReconciliation,
         dispatchEvent,
         dispatchEvents,

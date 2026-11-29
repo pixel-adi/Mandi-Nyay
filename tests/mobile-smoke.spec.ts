@@ -54,6 +54,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await expect(
       page.getByText("Captured Details (Ready to Check)")
     ).toBeVisible();
+    await expect(page.getByText("Heard").first()).toBeVisible();
     await page
       .getByRole("button", { name: /Calculate & Save Receipt/i })
       .click();
@@ -108,11 +109,12 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page.getByRole("button", { name: "Matched", exact: true }).click();
     await expect(page.getByText("No saved crop sales yet")).toBeVisible();
 
-    // Verify Receipt Demo
+    // Verify Receipt Demo (also confirms full state sync: Farmer 25 vs Receipt 24 Conflict)
     await page.goto("/receipt");
     await assertNoHorizontalOverflow(page);
     await page.getByRole("button", { name: /Try Demo Mandi Receipt/i }).click();
     await expect(page.getByText("Detected Receipt Details")).toBeVisible();
+    await expect(page.getByText("Conflict").first()).toBeVisible();
 
     // Verify Profile
     await page.goto("/profile");

@@ -200,6 +200,80 @@ export default function ReconcileResultsPage() {
           breakdown={reconciliation}
         />
 
+        {/* Calm, Non-Accusatory Guidance for Unexplained Shortfall */}
+        {reconciliation.outcome === "UNEXPLAINED_SHORTFALL" && (
+          <Card className="border-[var(--mn-border)]">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">
+                {locale === "hi"
+                  ? "अंतर की कुछ संभावित वजहें"
+                  : locale === "mr"
+                    ? "फरकाची काही संभाव्य कारणे"
+                    : "Possible reasons for the difference"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs leading-relaxed text-[var(--mn-muted-text)]">
+              <ul className="list-disc pl-4 space-y-1">
+                <li>
+                  {locale === "hi"
+                    ? "कोई हमाली, तुलाई या मंडी शुल्क जो यहां दर्ज नहीं है"
+                    : locale === "mr"
+                      ? "हमाली, तोलाई किंवा मंडी शुल्क जे येथे नोंदवलेले नाही"
+                      : "Unrecorded hamali, weighing, or mandi fee"}
+                </li>
+                <li>
+                  {locale === "hi"
+                    ? "कोई पुराना एडवांस या उधारी जो इस रकम में जोड़ी गई हो"
+                    : locale === "mr"
+                      ? "कोणतीही जुनी उधारी किंवा अ‍ॅडव्हान्स वजा केला असावा"
+                      : "An earlier advance or loan adjusted in this payout"}
+                </li>
+              </ul>
+              <div className="rounded-xl bg-[var(--mn-soft-green)] p-3 text-[var(--mn-dark-text)]">
+                {locale === "hi" ? (
+                  <>
+                    व्यापारी से पूछ सकते हैं:{" "}
+                    <b>“₹{reconciliation.difference} किस बात के कटे?”</b>
+                  </>
+                ) : locale === "mr" ? (
+                  <>
+                    व्यापाऱ्याला विचारू शकता:{" "}
+                    <b>“₹{reconciliation.difference} कशासाठी वजा केले?”</b>
+                  </>
+                ) : (
+                  <>
+                    You can politely ask the buyer:{" "}
+                    <b>“What was ₹{reconciliation.difference} deducted for?”</b>
+                  </>
+                )}
+              </div>
+              <p className="text-[11px]">
+                {locale === "hi"
+                  ? "यह आपके दिए आंकड़ों का हिसाब है, किसी पर आरोप नहीं।"
+                  : locale === "mr"
+                    ? "हा तुमच्या आकडेवारीचा हिशोब आहे, कोणावर आरोप नाही."
+                    : "This calculation is based on your figures, not an accusation."}
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Partial Payment Follow-up Action */}
+        {reconciliation.outcome === "PARTIALLY_PAID" && (
+          <Link
+            href="/review"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--mn-primary)] bg-[var(--mn-surface)] px-4 py-2 text-xs font-bold text-[var(--mn-primary)]"
+          >
+            <span>
+              {locale === "hi"
+                ? "+ बाकी रकम मिली — जोड़ें"
+                : locale === "mr"
+                  ? "+ उरलेली रक्कम मिळाली — जोडा"
+                  : "+ Record Remaining Payment"}
+            </span>
+          </Link>
+        )}
+
         {/* Warnings */}
         {reconciliation.warnings.length > 0 && (
           <div className="space-y-1.5 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-3.5 text-xs text-[var(--mn-muted-text)]">

@@ -3,10 +3,18 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, ShieldCheck, MessageSquarePlus, Calculator } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ShieldCheck,
+  MessageSquarePlus,
+  Calculator,
+  Check,
+} from "lucide-react";
 import { VoiceAssistant } from "@/components/opensource/voice-assistant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ProvenanceBadge } from "@/components/ui/provenance-badge";
 import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
@@ -82,6 +90,80 @@ export function LiveVoicePanel() {
 
   const statusLabel = t.voice.states[state];
 
+  const qtyDeduction = draft.deductions.find((d) => d.kind === "quantity");
+  const moneyDeduction = draft.deductions.find((d) => d.kind !== "quantity");
+  const firstPayment = draft.payments[0];
+
+  const checklist = [
+    {
+      label:
+        locale === "hi" ? "फसल" : locale === "mr" ? "पीक" : "Crop",
+      value: draft.cropName?.value,
+      confirmed: Boolean(draft.cropName?.confirmed),
+    },
+    {
+      label:
+        locale === "hi" ? "वजन" : locale === "mr" ? "वजन" : "Quantity",
+      value: draft.grossWeight
+        ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
+        : undefined,
+      confirmed: Boolean(draft.grossWeight?.confirmed),
+    },
+    {
+      label:
+        locale === "hi" ? "भाव" : locale === "mr" ? "दर" : "Rate",
+      value: draft.ratePerUnit
+        ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
+        : undefined,
+      confirmed: Boolean(draft.ratePerUnit?.confirmed),
+    },
+    {
+      label:
+        locale === "hi"
+          ? "वजन कटौती"
+          : locale === "mr"
+            ? "वजन कपात"
+            : "Weight Cut",
+      value: qtyDeduction ? `${qtyDeduction.amountOrQty} kg` : undefined,
+      confirmed: Boolean(qtyDeduction?.confirmed),
+    },
+    {
+      label:
+        locale === "hi"
+          ? "भाड़ा / खर्च"
+          : locale === "mr"
+            ? "भाडे / खर्च"
+            : "Transport / Fee",
+      value: moneyDeduction ? `₹${moneyDeduction.amountOrQty}` : undefined,
+      confirmed: Boolean(moneyDeduction?.confirmed),
+    },
+    {
+      label:
+        locale === "hi"
+          ? "मिली रकम"
+          : locale === "mr"
+            ? "मिळालेली रक्कम"
+            : "Amount Paid",
+      value: firstPayment ? `₹${firstPayment.amount}` : undefined,
+      confirmed: Boolean(firstPayment?.confirmed),
+    },
+  ];
+
+  const filledCount = checklist.filter((c) => Boolean(c.value)).length;
+
+  const confirmAllCaptured = () => {
+    const now = new Date().toISOString();
+    if (draft.cropName) {
+      dispatchEvent({ type: "SALE_FIELD_CONFIRMED", field: "cropName", timestamp: now });
+    }
+    if (draft.grossWeight) {
+      dispatchEvent({ type: "SALE_FIELD_CONFIRMED", field: "grossWeight", timestamp: now });
+    }
+    if (draft.ratePerUnit) {
+      dispatchEvent({ type: "SALE_FIELD_CONFIRMED", field: "ratePerUnit", timestamp: now });
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Explicit Mic Permission / Transparency Banner */}
@@ -125,54 +207,64 @@ export function LiveVoicePanel() {
         </div>
       )}
 
-      {/* Live Captured Draft Preview */}
-      {(draft.cropName ||
-        draft.grossWeight ||
-        draft.ratePerUnit ||
-        draft.deductions.length > 0 ||
-        draft.payments.length > 0) && (
-        <Card className="border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)]/40">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-bold text-[var(--mn-primary)]">
-              {t.voice.capturedTitle}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2 text-xs">
-              {draft.cropName && (
-                <span className="rounded-xl bg-[var(--mn-surface)] px-3 py-1.5 font-semibold border border-[var(--mn-border)]">
-                  {draft.cropName.value}
-                </span>
-              )}
-              {draft.grossWeight && (
-                <span className="rounded-xl bg-[var(--mn-surface)] px-3 py-1.5 font-semibold border border-[var(--mn-border)]">
-                  {draft.grossWeight.value} {draft.weightUnit?.value ?? "kg"}
-                </span>
-              )}
-              {draft.ratePerUnit && (
-                <span className="rounded-xl bg-[var(--mn-surface)] px-3 py-1.5 font-semibold border border-[var(--mn-border)]">
-                  ₹{draft.ratePerUnit.value}/{draft.rateUnit?.value ?? "quintal"}
-                </span>
-              )}
-              {draft.deductions.map((d) => (
-                <span
-                  key={d.id}
-                  className="rounded-xl bg-[var(--mn-warm-accent-soft)] px-3 py-1.5 font-semibold border border-[var(--mn-warm-accent)]/40"
-                >
-                  -{d.label}: {d.amountOrQty}
-                </span>
-              ))}
-              {draft.payments.map((p) => (
-                <span
-                  key={p.id}
-                  className="rounded-xl bg-[var(--mn-surface)] px-3 py-1.5 font-bold text-[var(--mn-primary)] border border-[var(--mn-primary)]/30"
-                >
-                  ₹{p.amount}
-                </span>
-              ))}
-            </div>
+      {/* 6-Field Live Checklist with Provenance Badges */}
+      <Card className="border-[var(--mn-primary)]/25">
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-xs font-bold text-[var(--mn-primary)]">
+            {t.voice.capturedTitle}
+          </CardTitle>
+          <span className="rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
+            {filledCount} / 6
+          </span>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <div className="divide-y divide-[var(--mn-border)]/70">
+            {checklist.map((row) => (
+              <div
+                key={row.label}
+                className="flex min-h-10 items-center justify-between gap-2 py-1.5 text-xs"
+              >
+                <span className="text-[var(--mn-muted-text)]">{row.label}</span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "font-semibold tabular-nums",
+                      row.value
+                        ? "text-[var(--mn-dark-text)]"
+                        : "text-[var(--mn-muted-text)]/50"
+                    )}
+                  >
+                    {row.value ?? "—"}
+                  </span>
+                  {row.value && (
+                    <ProvenanceBadge
+                      kind={row.confirmed ? "confirmed" : "heard"}
+                    />
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
 
-            <div className="grid grid-cols-1 gap-2">
+          {filledCount > 0 && (
+            <div className="pt-2 space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={confirmAllCaptured}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)] px-3 py-1 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>
+                    {locale === "hi"
+                      ? "हाँ, सही है"
+                      : locale === "mr"
+                        ? "हो, बरोबर आहे"
+                        : "Yes, looks right"}
+                  </span>
+                </button>
+              </div>
+
               <Button
                 type="button"
                 size="lg"
@@ -191,9 +283,9 @@ export function LiveVoicePanel() {
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
 
       {/* One-Tap Sample Voice Phrases */}
       <Card>
