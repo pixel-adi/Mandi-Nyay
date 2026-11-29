@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -10,51 +10,17 @@ import {
   Share2,
   Info,
   BookmarkCheck,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
+import { StepProgress } from "@/components/layout/step-progress";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
+import { useLocale } from "@/lib/i18n/locale-provider";
 import { saveLocalSale } from "@/db/local-history";
-import type { ReconciliationOutcome } from "@/finance/types";
 import { cn } from "@/lib/cn";
-
-const OUTCOME_META: Record<
-  ReconciliationOutcome,
-  { title: string; tone: "good" | "warn" | "danger"; summary: string }
-> = {
-  MATCHED: {
-    title: "Payment Matched",
-    tone: "good",
-    summary: "The received payment matches the expected calculation.",
-  },
-  UNEXPLAINED_SHORTFALL: {
-    title: "Unexplained Shortfall",
-    tone: "danger",
-    summary:
-      "You received less than the expected amount, and the difference is not explained by recorded deductions.",
-  },
-  PARTIALLY_PAID: {
-    title: "Partially Paid",
-    tone: "warn",
-    summary: "Part of the payment is still pending as promised by the buyer.",
-  },
-  HIGHER_PAYMENT: {
-    title: "Higher Payment Received",
-    tone: "good",
-    summary: "You received more than the calculated expected payment.",
-  },
-  MISSING_INFORMATION: {
-    title: "Missing Information",
-    tone: "warn",
-    summary: "Some required crop weight or rate details are missing.",
-  },
-  SOURCE_CONFLICT: {
-    title: "Source Conflict",
-    tone: "danger",
-    summary: "Values on the receipt differ from the confirmed sale figures.",
-  },
-};
 
 function formatINR(value: string): string {
   const num = Number(value);
@@ -66,11 +32,81 @@ function formatINR(value: string): string {
 }
 
 export default function ReconcileResultsPage() {
+  const { t, locale } = useLocale();
   const { reconciliation, draft, dispatchEvent } = useTransactionDraft();
   const [saved, setSaved] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  if (!reconciliation) {
+    return (
+      <MobileShell title={t.reconcile.title}>
+        <div className="space-y-5">
+          <StepProgress current={3} />
+          <Card>
+            <CardHeader>
+              <CardTitle>{t.reconcile.noDataTitle}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs text-[var(--mn-muted-text)]">
+              <p>{t.reconcile.noDataDesc}</p>
+              <Link
+                href="/review"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--mn-primary)] px-4 py-2.5 text-xs font-semibold text-white"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>{t.reconcile.goToReview}</span>
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      </MobileShell>
+    );
+  }
+
+  const outcomeMeta = t.reconcile.outcomes[reconciliation.outcome];
+  const isGood =
+    reconciliation.outcome === "MATCHED" ||
+    reconciliation.outcome === "HIGHER_PAYMENT";
+  const isWarn =
+    reconciliation.outcome === "PARTIALLY_PAID" ||
+    reconciliation.outcome === "MISSING_INFORMATION";
+
+  const handleSpeak = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    const diffNum = Math.abs(Number(reconciliation.difference));
+    const speechText =
+      locale === "hi"
+        ? `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. अंतर ${diffNum} रुपये.`
+        : locale === "mr"
+          ? `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. फरक ${diffNum} रुपये.`
+          : `${outcomeMeta.title}. Expected payment is ${reconciliation.expectedPayment} rupees. Total received is ${reconciliation.totalReceived} rupees. Difference is ${diffNum} rupees.`;
+
+    const utterance = new SpeechSynthesisUtterance(speechText);
+    utterance.lang =
+      locale === "hi" ? "hi-IN" : locale === "mr" ? "mr-IN" : "en-IN";
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
 
   const handleSaveLocal = () => {
-    if (!reconciliation) return;
     const saleId = draft.savedSaleId ?? `sale_${draft.id}`;
     const cropName = draft.cropName?.value ?? "Crop Sale";
     saveLocalSale({
@@ -86,102 +122,88 @@ export default function ReconcileResultsPage() {
       saleId,
       timestamp: new Date().toISOString(),
     });
-    // Best-effort cloud sync when Supabase is configured & user is signed in
-    void fetch("/api/sales", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        idempotencyKey: saleId,
-        cropName,
-        breakdown: reconciliation,
-      }),
-    }).catch(() => {});
     setSaved(true);
   };
 
-  if (!reconciliation) {
-    return (
-      <MobileShell title="Reconciliation Results">
-        <Card>
-          <CardHeader>
-            <CardTitle>No Calculation Yet</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs text-[var(--mn-muted-text)]">
-            <p>
-              Enter or review your crop sale details first to run the server-side
-              reconciliation.
-            </p>
-            <Link
-              href="/review"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--mn-primary)] px-4 py-2.5 text-xs font-semibold text-white"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Go to Review & Confirm</span>
-            </Link>
-          </CardContent>
-        </Card>
-      </MobileShell>
-    );
-  }
-
-  const meta = OUTCOME_META[reconciliation.outcome];
-
   return (
-    <MobileShell title="Hisaab Result">
-      <div className="space-y-4">
+    <MobileShell title={t.reconcile.title}>
+      <div className="space-y-5">
+        <StepProgress current={3} />
+
         {/* Outcome Banner */}
         <div
           className={cn(
-            "rounded-3xl border p-5",
-            meta.tone === "good"
+            "rounded-3xl border p-5 space-y-3",
+            isGood
               ? "border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)]"
-              : meta.tone === "warn"
+              : isWarn
                 ? "border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)]"
                 : "border-[var(--mn-danger)]/40 bg-[var(--mn-danger-soft)]"
           )}
         >
           <div className="flex items-start gap-3">
-            {meta.tone === "good" ? (
+            {isGood ? (
               <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[var(--mn-primary)]" />
             ) : (
               <AlertTriangle
                 className={cn(
                   "mt-0.5 h-6 w-6 shrink-0",
-                  meta.tone === "danger"
-                    ? "text-[var(--mn-danger)]"
-                    : "text-[var(--mn-dark-text)]"
+                  !isWarn ? "text-[var(--mn-danger)]" : "text-[var(--mn-dark-text)]"
                 )}
               />
             )}
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mn-muted-text)]">
+              <p className="text-xs font-semibold text-[var(--mn-muted-text)]">
                 {draft.cropName?.value ?? "Crop Sale"}
               </p>
-              <h1 className="text-lg font-bold text-[var(--mn-dark-text)]">
-                {meta.title}
+              <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
+                {outcomeMeta.title}
               </h1>
               <p className="mt-1 text-xs leading-relaxed text-[var(--mn-dark-text)]">
-                {meta.summary}
+                {outcomeMeta.summary}
               </p>
             </div>
           </div>
+
+          {/* Spoken Audio Readout Button */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleSpeak}
+            className="w-full bg-[var(--mn-surface)]"
+          >
+            {speaking ? (
+              <>
+                <VolumeX className="h-4 w-4 text-[var(--mn-danger)]" />
+                <span>{t.reconcile.stopListenBtn}</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="h-4 w-4 text-[var(--mn-primary)]" />
+                <span>{t.reconcile.listenBtn}</span>
+              </>
+            )}
+          </Button>
         </div>
 
-        {/* Exact Breakdown Card */}
+        {/* Breakdown Card */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Authoritative Breakdown</CardTitle>
+            <CardTitle className="text-sm">{t.reconcile.breakdownTitle}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-sm">
+          <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">Gross Amount</span>
+              <span className="text-[var(--mn-muted-text)]">
+                {t.reconcile.grossAmount}
+              </span>
               <span className="font-semibold">
                 {formatINR(reconciliation.grossAmount)}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--mn-muted-text)]">
-                Quantity Deduction
+                {t.reconcile.quantityDeduction}
               </span>
               <span className="font-medium text-[var(--mn-danger)]">
                 - {formatINR(reconciliation.quantityDeductionAmount)}
@@ -189,29 +211,41 @@ export default function ReconcileResultsPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--mn-muted-text)]">
-                Monetary Deductions
+                {t.reconcile.monetaryDeduction}
               </span>
               <span className="font-medium text-[var(--mn-danger)]">
                 - {formatINR(reconciliation.monetaryDeductionAmount)}
               </span>
             </div>
-            <div className="border-t border-[var(--mn-border)] pt-2 flex justify-between font-bold">
-              <span>Expected Payment</span>
+            <div className="border-t border-[var(--mn-border)] pt-2.5 flex justify-between text-base font-bold">
+              <span>{t.reconcile.expectedPayment}</span>
               <span className="text-[var(--mn-primary)]">
                 {formatINR(reconciliation.expectedPayment)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">Total Received</span>
+              <span className="text-[var(--mn-muted-text)]">
+                {t.reconcile.totalReceived}
+              </span>
               <span className="font-semibold">
                 {formatINR(reconciliation.totalReceived)}
               </span>
             </div>
-            <div className="border-t border-[var(--mn-border)] pt-2 flex justify-between text-base font-bold">
+            {Number(reconciliation.pendingPromisedAmount) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-[var(--mn-muted-text)]">
+                  {t.reconcile.pendingPromised}
+                </span>
+                <span className="font-semibold text-[var(--mn-dark-text)]">
+                  {formatINR(reconciliation.pendingPromisedAmount)}
+                </span>
+              </div>
+            )}
+            <div className="border-t border-[var(--mn-border)] pt-2.5 flex justify-between text-base font-bold">
               <span>
                 {Number(reconciliation.difference) >= 0
-                  ? "Unexplained Difference"
-                  : "Extra Received"}
+                  ? t.reconcile.shortfallLabel
+                  : t.reconcile.extraLabel}
               </span>
               <span
                 className={
@@ -230,7 +264,7 @@ export default function ReconcileResultsPage() {
 
         {/* Warnings */}
         {reconciliation.warnings.length > 0 && (
-          <div className="space-y-1.5 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-3 text-xs text-[var(--mn-muted-text)]">
+          <div className="space-y-1.5 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-3.5 text-xs text-[var(--mn-muted-text)]">
             {reconciliation.warnings.map((w, i) => (
               <div key={i} className="flex items-start gap-2">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--mn-primary)]" />
@@ -247,14 +281,14 @@ export default function ReconcileResultsPage() {
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-3 py-2 text-xs font-semibold text-[var(--mn-dark-text)]"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Edit Details</span>
+            <span>{t.reconcile.editBtn}</span>
           </Link>
           <Link
             href="/receipt"
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--mn-soft-green)] px-3 py-2 text-xs font-semibold text-[var(--mn-primary)]"
           >
             <Camera className="h-4 w-4" />
-            <span>Check Receipt</span>
+            <span>{t.reconcile.checkReceiptBtn}</span>
           </Link>
         </div>
 
@@ -266,7 +300,9 @@ export default function ReconcileResultsPage() {
           className="w-full"
         >
           <BookmarkCheck className="h-5 w-5" />
-          <span>{saved ? "Saved to History" : "Save Record to History"}</span>
+          <span>
+            {saved ? t.reconcile.savedHistoryBtn : t.reconcile.saveHistoryBtn}
+          </span>
         </Button>
 
         <Link
@@ -274,7 +310,7 @@ export default function ReconcileResultsPage() {
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--mn-primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--mn-primary-hover)]"
         >
           <Share2 className="h-4 w-4" />
-          <span>Save & Share Proof</span>
+          <span>{t.reconcile.shareBtn}</span>
         </Link>
       </div>
     </MobileShell>

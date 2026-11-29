@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Calculator,
@@ -12,79 +12,158 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
+import { StepProgress } from "@/components/layout/step-progress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
+import { useLocale } from "@/lib/i18n/locale-provider";
 import type { DeductionInput, PaymentInput, WeightUnit } from "@/finance/types";
 
-export default function ReviewTransactionPage() {
-  const router = useRouter();
-  const { draft, dispatchEvent, setReconciliation } = useTransactionDraft();
+const CROP_CHIPS = [
+  "Wheat (गेहूँ)",
+  "Soybean (सोयाबीन)",
+  "Cotton (कपास)",
+  "Onion (प्याज)",
+  "Chana (चना)",
+];
 
-  const [cropName, setCropName] = useState(draft.cropName?.value ?? "");
-  const [grossWeight, setGrossWeight] = useState(draft.grossWeight?.value ?? "");
-  const [netWeight, setNetWeight] = useState("");
-  const [weightUnit, setWeightUnit] = useState<WeightUnit>(
-    draft.weightUnit?.value ?? "quintal"
+function getPresetDefaults(preset: string | null) {
+  if (preset === "soybean-partial") {
+    return {
+      cropName: "Soybean (सोयाबीन)",
+      grossWeight: "15",
+      netWeight: "",
+      weightUnit: "quintal" as WeightUnit,
+      ratePerUnit: "4200",
+      rateUnit: "quintal" as WeightUnit,
+      deductions: [] as DeductionInput[],
+      payments: [
+        { id: "p_adv", amount: "15000", mode: "advance", isPendingPromise: false },
+        { id: "p_cash", amount: "30000", mode: "cash", isPendingPromise: false },
+        { id: "p_due", amount: "18000", mode: "bank", isPendingPromise: true },
+      ] as PaymentInput[],
+    };
+  }
+  if (preset === "onion-netweight") {
+    return {
+      cropName: "Onion (प्याज)",
+      grossWeight: "12",
+      netWeight: "11.5",
+      weightUnit: "quintal" as WeightUnit,
+      ratePerUnit: "1800",
+      rateUnit: "quintal" as WeightUnit,
+      deductions: [
+        {
+          id: "d_kadta",
+          label: "Kadta (already in net wt)",
+          kind: "quantity",
+          amountOrQty: "50",
+          unit: "kg",
+        },
+        {
+          id: "d_hamali",
+          label: "Hamali / Labour",
+          kind: "labour",
+          amountOrQty: "700",
+        },
+      ] as DeductionInput[],
+      payments: [
+        { id: "p_upi", amount: "20000", mode: "upi", isPendingPromise: false },
+      ] as PaymentInput[],
+    };
+  }
+  if (preset === "wheat-shortfall") {
+    return {
+      cropName: "Wheat (गेहूँ)",
+      grossWeight: "25",
+      netWeight: "",
+      weightUnit: "quintal" as WeightUnit,
+      ratePerUnit: "2400",
+      rateUnit: "quintal" as WeightUnit,
+      deductions: [
+        {
+          id: "demo_qty_1",
+          label: "Kadta / Moisture (100 kg)",
+          kind: "quantity",
+          amountOrQty: "100",
+          unit: "kg",
+        },
+        {
+          id: "demo_tr_1",
+          label: "Transport / भाड़ा",
+          kind: "transport",
+          amountOrQty: "2000",
+        },
+      ] as DeductionInput[],
+      payments: [
+        { id: "demo_pay_1", amount: "53000", mode: "cash", isPendingPromise: false },
+      ] as PaymentInput[],
+    };
+  }
+  return null;
+}
+
+function ReviewTransactionForm({ preset }: { preset: string | null }) {
+  const router = useRouter();
+  const { t } = useLocale();
+  const { draft, dispatchEvent, setReconciliation } = useTransactionDraft();
+  const initial = getPresetDefaults(preset);
+
+  const [cropName, setCropName] = useState(
+    initial?.cropName ?? draft.cropName?.value ?? ""
   );
-  const [ratePerUnit, setRatePerUnit] = useState(draft.ratePerUnit?.value ?? "");
+  const [grossWeight, setGrossWeight] = useState(
+    initial?.grossWeight ?? draft.grossWeight?.value ?? ""
+  );
+  const [netWeight, setNetWeight] = useState(initial?.netWeight ?? "");
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(
+    initial?.weightUnit ?? draft.weightUnit?.value ?? "quintal"
+  );
+  const [ratePerUnit, setRatePerUnit] = useState(
+    initial?.ratePerUnit ?? draft.ratePerUnit?.value ?? ""
+  );
   const [rateUnit, setRateUnit] = useState<WeightUnit>(
-    draft.rateUnit?.value ?? "quintal"
+    initial?.rateUnit ?? draft.rateUnit?.value ?? "quintal"
   );
 
   const [deductions, setDeductions] = useState<DeductionInput[]>(
-    draft.deductions.map((d) => ({
-      id: d.id,
-      label: d.label,
-      kind: d.kind,
-      amountOrQty: d.amountOrQty,
-      unit: d.unit,
-    }))
+    initial?.deductions ??
+      draft.deductions.map((d) => ({
+        id: d.id,
+        label: d.label,
+        kind: d.kind,
+        amountOrQty: d.amountOrQty,
+        unit: d.unit,
+      }))
   );
 
   const [payments, setPayments] = useState<PaymentInput[]>(
-    draft.payments.length > 0
-      ? draft.payments.map((p) => ({
-          id: p.id,
-          amount: p.amount,
-          mode: p.mode,
-        }))
-      : [{ id: "pay_1", amount: "", mode: "cash" }]
+    initial?.payments ??
+      (draft.payments.length > 0
+        ? draft.payments.map((p) => ({
+            id: p.id,
+            amount: p.amount,
+            mode: p.mode,
+            isPendingPromise: false,
+          }))
+        : [{ id: "pay_1", amount: "", mode: "cash", isPendingPromise: false }])
   );
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const loadWheatDemo = () => {
-    setCropName("Wheat (गेहूँ)");
-    setGrossWeight("25");
-    setNetWeight("");
-    setWeightUnit("quintal");
-    setRatePerUnit("2400");
-    setRateUnit("quintal");
-    setDeductions([
-      {
-        id: "demo_qty_1",
-        label: "Kadta / Moisture (100 kg)",
-        kind: "quantity",
-        amountOrQty: "100",
-        unit: "kg",
-      },
-      {
-        id: "demo_tr_1",
-        label: "Transport / भाड़ा",
-        kind: "transport",
-        amountOrQty: "2000",
-      },
-    ]);
-    setPayments([
-      {
-        id: "demo_pay_1",
-        amount: "53000",
-        mode: "cash",
-      },
-    ]);
+  const applyPreset = (name: string) => {
+    const next = getPresetDefaults(name);
+    if (!next) return;
     setError(null);
+    setCropName(next.cropName);
+    setGrossWeight(next.grossWeight);
+    setNetWeight(next.netWeight);
+    setWeightUnit(next.weightUnit);
+    setRatePerUnit(next.ratePerUnit);
+    setRateUnit(next.rateUnit);
+    setDeductions(next.deductions);
+    setPayments(next.payments);
   };
 
   const addDeduction = (kind: DeductionInput["kind"]) => {
@@ -92,7 +171,7 @@ export default function ReviewTransactionPage() {
       ...prev,
       {
         id: `ded_${Date.now()}`,
-        label: kind === "quantity" ? "Weight Deduction" : "Transport / Fee",
+        label: kind === "quantity" ? "Weight (kg)" : "Transport / Fee",
         kind,
         amountOrQty: "",
         unit: kind === "quantity" ? "kg" : undefined,
@@ -107,6 +186,7 @@ export default function ReviewTransactionPage() {
         id: `pay_${Date.now()}`,
         amount: "",
         mode: "cash",
+        isPendingPromise: false,
       },
     ]);
   };
@@ -115,8 +195,12 @@ export default function ReviewTransactionPage() {
     e.preventDefault();
     setError(null);
 
-    if (!cropName.trim() || (!grossWeight.trim() && !netWeight.trim()) || !ratePerUnit.trim()) {
-      setError("Please enter crop name, weight, and rate before calculating.");
+    if (
+      !cropName.trim() ||
+      (!grossWeight.trim() && !netWeight.trim()) ||
+      !ratePerUnit.trim()
+    ) {
+      setError(t.review.missingError);
       return;
     }
 
@@ -177,64 +261,82 @@ export default function ReviewTransactionPage() {
   };
 
   return (
-    <MobileShell title="Review & Confirm">
-      <form onSubmit={handleCalculate} className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-bold text-[var(--mn-dark-text)]">
-              Review & Confirm
-            </h1>
-            <p className="text-xs text-[var(--mn-muted-text)]">
-              Verify figures before calculating exact payment
-            </p>
-          </div>
-          <Link
-            href="/voice"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mn-soft-green)] px-3 py-2 text-xs font-semibold text-[var(--mn-primary)]"
-          >
-            <Mic className="h-3.5 w-3.5" />
-            <span>Voice</span>
-          </Link>
+    <div className="space-y-5">
+      <StepProgress current={2} />
+
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
+            {t.review.title}
+          </h1>
+          <p className="text-xs text-[var(--mn-muted-text)]">
+            {t.review.subtitle}
+          </p>
         </div>
-
-        {/* Explicit Demo Fixture Loader */}
-        <button
-          type="button"
-          onClick={loadWheatDemo}
-          className="flex w-full items-center justify-between rounded-2xl border border-[var(--mn-warm-accent)]/60 bg-[var(--mn-warm-accent-soft)] px-4 py-3 text-left text-xs font-semibold text-[var(--mn-dark-text)] cursor-pointer hover:bg-[#faeac8]"
+        <Link
+          href="/voice"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mn-soft-green)] px-3 py-2 text-xs font-semibold text-[var(--mn-primary)]"
         >
-          <span className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 shrink-0" />
-            <span>Load 25 Quintal Wheat Demo Case</span>
-          </span>
-          <span className="underline">Fill</span>
-        </button>
+          <Mic className="h-3.5 w-3.5" />
+          <span>{t.review.voiceBtn}</span>
+        </Link>
+      </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-2xl border border-[var(--mn-danger)]/30 bg-[var(--mn-danger-soft)] p-3 text-xs text-[var(--mn-danger)]"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+      {/* Explicit Demo Preset Loader */}
+      <button
+        type="button"
+        onClick={() => applyPreset("wheat-shortfall")}
+        className="flex w-full items-center justify-between rounded-2xl border border-[var(--mn-warm-accent)]/60 bg-[var(--mn-warm-accent-soft)] px-4 py-3 text-left text-xs font-semibold text-[var(--mn-dark-text)] cursor-pointer hover:bg-[#faeac8]"
+      >
+        <span className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 shrink-0" />
+          <span>{t.review.quickPresetsLabel}</span>
+        </span>
+      </button>
 
-        {/* Crop & Weight */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-2xl border border-[var(--mn-danger)]/30 bg-[var(--mn-danger-soft)] p-3.5 text-xs text-[var(--mn-danger)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleCalculate} className="space-y-5">
+        {/* 1. Crop & Weight */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">1. Crop & Weight</CardTitle>
+            <CardTitle className="text-sm">{t.review.cropSection}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3.5">
+            <div className="flex flex-wrap gap-1.5">
+              {CROP_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setCropName(chip)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium cursor-pointer ${
+                    cropName === chip
+                      ? "border-[var(--mn-primary)] bg-[var(--mn-soft-green)] text-[var(--mn-primary)] font-semibold"
+                      : "border-[var(--mn-border)] bg-[var(--mn-background)] text-[var(--mn-dark-text)]"
+                  }`}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                Crop Name
+                {t.review.cropLabel}
               </label>
               <input
                 type="text"
                 value={cropName}
                 onChange={(e) => setCropName(e.target.value)}
-                placeholder="e.g. Wheat (गेहूँ)"
+                placeholder={t.review.cropPlaceholder}
                 className="min-h-11 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-sm"
               />
             </div>
@@ -242,7 +344,7 @@ export default function ReviewTransactionPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                  Gross Weight
+                  {t.review.grossWeightLabel}
                 </label>
                 <input
                   type="number"
@@ -256,16 +358,16 @@ export default function ReviewTransactionPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                  Weight Unit
+                  {t.review.weightUnitLabel}
                 </label>
                 <select
                   value={weightUnit}
                   onChange={(e) => setWeightUnit(e.target.value as WeightUnit)}
                   className="min-h-11 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-sm"
                 >
-                  <option value="quintal">Quintal (100 kg)</option>
-                  <option value="kg">Kilogram (kg)</option>
-                  <option value="tonne">Tonne (1000 kg)</option>
+                  <option value="quintal">{t.review.units.quintal}</option>
+                  <option value="kg">{t.review.units.kg}</option>
+                  <option value="tonne">{t.review.units.tonne}</option>
                 </select>
               </div>
             </div>
@@ -273,7 +375,7 @@ export default function ReviewTransactionPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                  Rate (₹)
+                  {t.review.rateLabel}
                 </label>
                 <input
                   type="number"
@@ -287,23 +389,23 @@ export default function ReviewTransactionPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                  Rate Unit
+                  {t.review.rateUnitLabel}
                 </label>
                 <select
                   value={rateUnit}
                   onChange={(e) => setRateUnit(e.target.value as WeightUnit)}
                   className="min-h-11 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-sm"
                 >
-                  <option value="quintal">Per Quintal</option>
-                  <option value="kg">Per kg</option>
-                  <option value="tonne">Per Tonne</option>
+                  <option value="quintal">{t.review.units.quintal}</option>
+                  <option value="kg">{t.review.units.kg}</option>
+                  <option value="tonne">{t.review.units.tonne}</option>
                 </select>
               </div>
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--mn-muted-text)]">
-                Net Weight (optional, if already weighed after kadta)
+                {t.review.netWeightLabel}
               </label>
               <input
                 type="number"
@@ -311,46 +413,44 @@ export default function ReviewTransactionPage() {
                 min="0"
                 value={netWeight}
                 onChange={(e) => setNetWeight(e.target.value)}
-                placeholder="Leave blank if using gross weight"
+                placeholder={t.review.netWeightPlaceholder}
                 className="min-h-11 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-sm"
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* Deductions */}
+        {/* 2. Deductions */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">2. Deductions</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle className="text-sm">{t.review.deductionsSection}</CardTitle>
             <div className="flex gap-1.5">
               <button
                 type="button"
                 onClick={() => addDeduction("quantity")}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--mn-soft-green)] px-2.5 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
+                className="inline-flex min-h-9 items-center rounded-lg bg-[var(--mn-soft-green)] px-2.5 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Weight</span>
+                {t.review.addWeightDeduction}
               </button>
               <button
                 type="button"
                 onClick={() => addDeduction("transport")}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--mn-soft-green)] px-2.5 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
+                className="inline-flex min-h-9 items-center rounded-lg bg-[var(--mn-soft-green)] px-2.5 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span>₹ Fee</span>
+                {t.review.addRupeeDeduction}
               </button>
             </div>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {deductions.length === 0 ? (
               <p className="text-xs text-[var(--mn-muted-text)]">
-                No deductions added yet.
+                {t.review.noDeductions}
               </p>
             ) : (
               deductions.map((ded, idx) => (
                 <div
                   key={ded.id}
-                  className="grid grid-cols-[1fr_92px_auto] items-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] p-2"
+                  className="grid grid-cols-[1fr_84px_auto] items-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] p-2"
                 >
                   <input
                     type="text"
@@ -391,65 +491,80 @@ export default function ReviewTransactionPage() {
           </CardContent>
         </Card>
 
-        {/* Payments Received */}
+        {/* 3. Payments Received */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">3. Payments Received</CardTitle>
+            <CardTitle className="text-sm">{t.review.paymentsSection}</CardTitle>
             <button
               type="button"
               onClick={addPayment}
               className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--mn-soft-green)] px-2.5 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add</span>
+              <span>{t.review.addPayment}</span>
             </button>
           </CardHeader>
-          <CardContent className="space-y-2.5">
+          <CardContent className="space-y-3">
             {payments.map((pay, idx) => (
               <div
                 key={pay.id}
-                className="grid grid-cols-[100px_1fr_auto] items-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] p-2"
+                className="space-y-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] p-2.5"
               >
-                <select
-                  value={pay.mode}
-                  onChange={(e) => {
-                    const next = [...payments];
-                    next[idx] = {
-                      ...pay,
-                      mode: e.target.value as PaymentInput["mode"],
-                    };
-                    setPayments(next);
-                  }}
-                  className="min-h-10 rounded-lg border border-[var(--mn-border)] bg-[var(--mn-surface)] px-2 text-xs"
-                >
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI</option>
-                  <option value="bank">Bank</option>
-                  <option value="advance">Advance</option>
-                </select>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={pay.amount}
-                  placeholder="Amount ₹"
-                  onChange={(e) => {
-                    const next = [...payments];
-                    next[idx] = { ...pay, amount: e.target.value };
-                    setPayments(next);
-                  }}
-                  className="min-h-10 rounded-lg border border-[var(--mn-border)] bg-[var(--mn-surface)] px-2.5 text-xs"
-                />
-                <button
-                  type="button"
-                  aria-label="Remove payment"
-                  onClick={() =>
-                    setPayments(payments.filter((_, i) => i !== idx))
-                  }
-                  className="flex h-10 w-9 items-center justify-center rounded-lg text-[var(--mn-danger)] hover:bg-[var(--mn-danger-soft)] cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="grid grid-cols-[96px_1fr_auto] items-center gap-2">
+                  <select
+                    value={pay.mode}
+                    onChange={(e) => {
+                      const next = [...payments];
+                      next[idx] = {
+                        ...pay,
+                        mode: e.target.value as PaymentInput["mode"],
+                      };
+                      setPayments(next);
+                    }}
+                    className="min-h-10 rounded-lg border border-[var(--mn-border)] bg-[var(--mn-surface)] px-2 text-xs"
+                  >
+                    <option value="cash">{t.review.paymentModes.cash}</option>
+                    <option value="upi">{t.review.paymentModes.upi}</option>
+                    <option value="bank">{t.review.paymentModes.bank}</option>
+                    <option value="advance">{t.review.paymentModes.advance}</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={pay.amount}
+                    placeholder="₹"
+                    onChange={(e) => {
+                      const next = [...payments];
+                      next[idx] = { ...pay, amount: e.target.value };
+                      setPayments(next);
+                    }}
+                    className="min-h-10 rounded-lg border border-[var(--mn-border)] bg-[var(--mn-surface)] px-2.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove payment"
+                    onClick={() =>
+                      setPayments(payments.filter((_, i) => i !== idx))
+                    }
+                    className="flex h-10 w-9 items-center justify-center rounded-lg text-[var(--mn-danger)] hover:bg-[var(--mn-danger-soft)] cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-[var(--mn-muted-text)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(pay.isPendingPromise)}
+                    onChange={(e) => {
+                      const next = [...payments];
+                      next[idx] = { ...pay, isPendingPromise: e.target.checked };
+                      setPayments(next);
+                    }}
+                    className="h-4 w-4 accent-[var(--mn-primary)]"
+                  />
+                  <span>{t.review.pendingPromise}</span>
+                </label>
               </div>
             ))}
           </CardContent>
@@ -457,9 +572,26 @@ export default function ReviewTransactionPage() {
 
         <Button type="submit" size="lg" className="w-full" disabled={submitting}>
           <Calculator className="h-5 w-5" />
-          <span>{submitting ? "Calculating..." : "Confirm & Calculate Hisaab"}</span>
+          <span>{submitting ? t.review.submittingBtn : t.review.submitBtn}</span>
         </Button>
       </form>
+    </div>
+  );
+}
+
+function ReviewTransactionContent() {
+  const searchParams = useSearchParams();
+  const preset = searchParams.get("preset");
+  return <ReviewTransactionForm key={preset ?? "default"} preset={preset} />;
+}
+
+export default function ReviewTransactionPage() {
+  const { t } = useLocale();
+  return (
+    <MobileShell title={t.review.title}>
+      <Suspense fallback={<div className="p-4 text-xs">Loading...</div>}>
+        <ReviewTransactionContent />
+      </Suspense>
     </MobileShell>
   );
 }

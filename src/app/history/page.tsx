@@ -1,49 +1,14 @@
 "use client";
 
-import React, { useSyncExternalStore } from "react";
+import React from "react";
 import Link from "next/link";
 import { Trash2, Plus, History as HistoryIcon } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  deleteLocalSale,
-  loadLocalSales,
-  type SavedSaleRecord,
-} from "@/db/local-history";
+import { deleteLocalSale } from "@/db/local-history";
+import { useLocalSales } from "@/db/use-local-sales";
+import { useLocale } from "@/lib/i18n/locale-provider";
 import { cn } from "@/lib/cn";
-
-const HISTORY_EVENT = "mandi-nyay-history-change";
-const EMPTY_SALES: SavedSaleRecord[] = [];
-let cachedRaw: string | null = null;
-let cachedParsed: SavedSaleRecord[] = EMPTY_SALES;
-
-function getSnapshot(): SavedSaleRecord[] {
-  if (typeof window === "undefined") return EMPTY_SALES;
-  try {
-    const raw = window.localStorage.getItem("mandi_nyay_saved_sales_v1");
-    if (raw === cachedRaw) return cachedParsed;
-    cachedRaw = raw;
-    cachedParsed = loadLocalSales();
-    return cachedParsed;
-  } catch {
-    return EMPTY_SALES;
-  }
-}
-
-function getServerSnapshot(): SavedSaleRecord[] {
-  return EMPTY_SALES;
-}
-
-function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const handler = () => callback();
-  window.addEventListener("storage", handler);
-  window.addEventListener(HISTORY_EVENT, handler);
-  return () => {
-    window.removeEventListener("storage", handler);
-    window.removeEventListener(HISTORY_EVENT, handler);
-  };
-}
 
 function formatINR(value: string): string {
   const num = Number(value);
@@ -55,31 +20,32 @@ function formatINR(value: string): string {
 }
 
 export default function HistoryPage() {
-  const sales = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { t } = useLocale();
+  const sales = useLocalSales();
 
   const handleDelete = (id: string) => {
     deleteLocalSale(id);
-    window.dispatchEvent(new Event(HISTORY_EVENT));
+    window.dispatchEvent(new Event("mandi-nyay-history-change"));
   };
 
   return (
-    <MobileShell title="Transaction History">
-      <div className="space-y-4">
+    <MobileShell title={t.history.title}>
+      <div className="space-y-5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-bold text-[var(--mn-dark-text)]">
-              Saved Records
+            <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
+              {t.history.title}
             </h1>
             <p className="text-xs text-[var(--mn-muted-text)]">
-              Local Trial Mode — private on this device
+              {t.history.subtitle}
             </p>
           </div>
           <Link
             href="/review"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mn-primary)] px-3 py-2 text-xs font-semibold text-white"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mn-primary)] px-3 py-2 text-xs font-semibold text-white"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New Hisaab</span>
+            <span>{t.history.newBtn}</span>
           </Link>
         </div>
 
@@ -90,17 +56,16 @@ export default function HistoryPage() {
                 <HistoryIcon className="h-6 w-6" />
               </div>
               <p className="text-sm font-semibold text-[var(--mn-dark-text)]">
-                No saved crop sales yet
+                {t.history.emptyTitle}
               </p>
               <p className="text-xs text-[var(--mn-muted-text)]">
-                Calculate a sale in Review & Confirm and tap Save Record to keep
-                a copy here.
+                {t.history.emptyDesc}
               </p>
               <Link
-                href="/review"
+                href="/review?preset=wheat-shortfall"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--mn-soft-green)] px-4 py-2 text-xs font-semibold text-[var(--mn-primary)]"
               >
-                Try 25 Quintal Wheat Demo
+                {t.history.tryDemoBtn}
               </Link>
             </CardContent>
           </Card>
@@ -110,6 +75,9 @@ export default function HistoryPage() {
               const isShortfall =
                 item.breakdown.outcome === "UNEXPLAINED_SHORTFALL" ||
                 item.breakdown.outcome === "SOURCE_CONFLICT";
+              const outcomeTitle =
+                t.reconcile.outcomes[item.breakdown.outcome]?.title ??
+                item.breakdown.outcome;
               return (
                 <Card key={item.id}>
                   <CardContent className="p-4 space-y-2.5">
@@ -141,19 +109,21 @@ export default function HistoryPage() {
                             : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
                         )}
                       >
-                        {item.breakdown.outcome.replace(/_/g, " ")}
+                        {outcomeTitle}
                       </span>
                       <span className="font-semibold text-[var(--mn-dark-text)]">
-                        Expected {formatINR(item.breakdown.expectedPayment)}
+                        {t.history.expected}:{" "}
+                        {formatINR(item.breakdown.expectedPayment)}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between border-t border-[var(--mn-border)] pt-2 text-xs text-[var(--mn-muted-text)]">
                       <span>
-                        Received: {formatINR(item.breakdown.totalReceived)}
+                        {t.history.received}:{" "}
+                        {formatINR(item.breakdown.totalReceived)}
                       </span>
                       <span className="font-semibold text-[var(--mn-dark-text)]">
-                        Diff: {formatINR(item.breakdown.difference)}
+                        {t.history.diff}: {formatINR(item.breakdown.difference)}
                       </span>
                     </div>
                   </CardContent>

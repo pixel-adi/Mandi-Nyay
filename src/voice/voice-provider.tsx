@@ -21,6 +21,7 @@ interface VoiceContextValue {
   stopSession: () => Promise<void>;
   toggleMute: () => void;
   clearTranscripts: () => void;
+  simulateUserTranscript: (content: string) => void;
 }
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -153,6 +154,13 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setTranscripts([]);
   }, []);
 
+  const simulateUserTranscript = useCallback(
+    (content: string) => {
+      appendTranscript("user", content);
+    },
+    [appendTranscript]
+  );
+
   return (
     <VoiceContext.Provider
       value={{
@@ -166,6 +174,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         stopSession,
         toggleMute,
         clearTranscripts,
+        simulateUserTranscript,
       }}
     >
       {children}

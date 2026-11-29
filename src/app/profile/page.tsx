@@ -17,7 +17,7 @@ const LOCALES: Array<{ code: Locale; label: string }> = [
 ];
 
 export default function ProfilePage() {
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
   const [cleared, setCleared] = useState(false);
 
   const handleClearLocal = () => {
@@ -28,42 +28,37 @@ export default function ProfilePage() {
   };
 
   return (
-    <MobileShell title="Profile & Privacy">
-      <div className="space-y-4">
+    <MobileShell title={t.profile.title}>
+      <div className="space-y-5">
         <div>
-          <h1 className="text-lg font-bold text-[var(--mn-dark-text)]">
-            Profile & Privacy
+          <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
+            {t.profile.title}
           </h1>
           <p className="text-xs text-[var(--mn-muted-text)]">
-            Language, open preview storage, and microphone privacy controls
+            {t.profile.subtitle}
           </p>
         </div>
 
-        {/* Open Preview Mode */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <Database className="h-4 w-4 text-[var(--mn-primary)]" />
-              <span>Account & Storage Mode</span>
+              <span>{t.profile.modeTitle}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs text-[var(--mn-muted-text)]">
             <div className="inline-flex rounded-full bg-[var(--mn-soft-green)] px-3 py-1 font-semibold text-[var(--mn-primary)]">
-              Open Preview Mode — No Login Required
+              {t.profile.openBadge}
             </div>
-            <p>
-              All voice, review, reconciliation, receipt comparison, PDF export,
-              and history features are immediately accessible without sign-in.
-            </p>
+            <p className="leading-relaxed">{t.profile.openDesc}</p>
           </CardContent>
         </Card>
 
-        {/* Language Preference */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <Globe className="h-4 w-4 text-[var(--mn-primary)]" />
-              <span>Preferred Language</span>
+              <span>{t.profile.languageTitle}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2">
@@ -80,27 +75,23 @@ export default function ProfilePage() {
                 )}
               >
                 <span>{item.label}</span>
-                {locale === item.code && <span>Active</span>}
+                {locale === item.code && <span>{t.profile.active}</span>}
               </button>
             ))}
           </CardContent>
         </Card>
 
-        {/* Privacy Guarantees */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldCheck className="h-4 w-4 text-[var(--mn-primary)]" />
-              <span>Microphone & Data Privacy</span>
+              <span>{t.profile.privacyTitle}</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-xs text-[var(--mn-muted-text)]">
+          <CardContent className="space-y-3 text-xs text-[var(--mn-muted-text)]">
             <div className="flex items-start gap-2">
               <Mic className="mt-0.5 h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
-              <span>
-                The microphone never activates silently. Recording starts only
-                when you tap Start Talking, and an indicator remains visible.
-              </span>
+              <span className="leading-relaxed">{t.profile.privacyDesc}</span>
             </div>
             <Button
               variant="outline"
@@ -109,11 +100,7 @@ export default function ProfilePage() {
               className="w-full text-[var(--mn-danger)] border-[var(--mn-danger)]/30"
             >
               <Trash2 className="h-4 w-4" />
-              <span>
-                {cleared
-                  ? "Local History Cleared"
-                  : "Clear Local History"}
-              </span>
+              <span>{cleared ? t.profile.clearedBtn : t.profile.clearBtn}</span>
             </Button>
           </CardContent>
         </Card>

@@ -10,29 +10,28 @@ import { Button } from "@/components/ui/button";
 import { DownloadButton } from "@/components/opensource/download-button";
 import { SaleReceiptPdf } from "@/reports/sale-receipt-pdf";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
+import { useLocale } from "@/lib/i18n/locale-provider";
 
 export default function SharePage() {
+  const { t } = useLocale();
   const { reconciliation, draft } = useTransactionDraft();
   const [copied, setCopied] = useState(false);
 
   if (!reconciliation) {
     return (
-      <MobileShell title="Save & Share">
+      <MobileShell title={t.share.title}>
         <Card>
           <CardHeader>
-            <CardTitle>No Reconciled Sale Ready</CardTitle>
+            <CardTitle>{t.share.noDataTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-xs text-[var(--mn-muted-text)]">
-            <p>
-              Calculate your crop sale hisaab first before downloading or sharing
-              a PDF report.
-            </p>
+            <p>{t.share.noDataDesc}</p>
             <Link
               href="/review"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--mn-primary)] px-4 py-2 text-xs font-semibold text-white"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Go to Review & Confirm</span>
+              <span>{t.reconcile.goToReview}</span>
             </Link>
           </CardContent>
         </Card>
@@ -41,13 +40,14 @@ export default function SharePage() {
   }
 
   const cropName = draft.cropName?.value ?? "Crop Sale";
+  const outcomeTitle = t.reconcile.outcomes[reconciliation.outcome].title;
 
   const summaryText = [
-    `Mandi Nyay Hisaab — ${cropName}`,
-    `Gross: ₹${reconciliation.grossAmount}`,
-    `Expected Payment: ₹${reconciliation.expectedPayment}`,
-    `Received: ₹${reconciliation.totalReceived}`,
-    `Difference: ₹${reconciliation.difference} (${reconciliation.outcome.replace(/_/g, " ")})`,
+    `${t.brand.name} — ${cropName}`,
+    `${t.reconcile.grossAmount}: ₹${reconciliation.grossAmount}`,
+    `${t.reconcile.expectedPayment}: ₹${reconciliation.expectedPayment}`,
+    `${t.reconcile.totalReceived}: ₹${reconciliation.totalReceived}`,
+    `${outcomeTitle}: ₹${reconciliation.difference}`,
   ].join("\n");
 
   const handleDownloadPdf = async () => {
@@ -95,14 +95,14 @@ export default function SharePage() {
   };
 
   return (
-    <MobileShell title="Save & Share">
-      <div className="space-y-4">
+    <MobileShell title={t.share.title}>
+      <div className="space-y-5">
         <div>
-          <h1 className="text-lg font-bold text-[var(--mn-dark-text)]">
-            Save & Share Proof
+          <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
+            {t.share.title}
           </h1>
           <p className="text-xs text-[var(--mn-muted-text)]">
-            Download an official PDF hisaab report or share summary text
+            {t.share.subtitle}
           </p>
         </div>
 
@@ -110,17 +110,17 @@ export default function SharePage() {
           <CardHeader>
             <CardTitle className="text-sm">{cropName}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <pre className="whitespace-pre-wrap rounded-xl bg-[var(--mn-background)] p-3 font-sans leading-relaxed text-[var(--mn-dark-text)]">
+          <CardContent className="text-sm">
+            <pre className="whitespace-pre-wrap rounded-xl bg-[var(--mn-background)] p-4 font-sans leading-relaxed text-[var(--mn-dark-text)]">
               {summaryText}
             </pre>
           </CardContent>
         </Card>
 
         <DownloadButton
-          label="Download PDF Hisaab Report"
-          loadingLabel="Generating PDF..."
-          doneLabel="PDF Downloaded"
+          label={t.share.downloadPdf}
+          loadingLabel={t.share.downloadingPdf}
+          doneLabel={t.share.downloadedPdf}
           onDownload={handleDownloadPdf}
         />
 
@@ -129,18 +129,18 @@ export default function SharePage() {
             {copied ? (
               <>
                 <Check className="h-4 w-4 text-[var(--mn-primary)]" />
-                <span>Copied</span>
+                <span>{t.share.copiedBtn}</span>
               </>
             ) : (
               <>
                 <Copy className="h-4 w-4" />
-                <span>Copy Summary</span>
+                <span>{t.share.copyBtn}</span>
               </>
             )}
           </Button>
           <Button variant="secondary" onClick={handleNativeShare}>
             <Share2 className="h-4 w-4" />
-            <span>Share</span>
+            <span>{t.share.shareBtn}</span>
           </Button>
         </div>
 
@@ -148,7 +148,7 @@ export default function SharePage() {
           href="/history"
           className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] text-xs font-semibold text-[var(--mn-dark-text)]"
         >
-          View Saved History
+          {t.share.viewHistory}
         </Link>
       </div>
     </MobileShell>

@@ -8,13 +8,12 @@ async function assertNoHorizontalOverflow(page: import("@playwright/test").Page)
 }
 
 test.describe("Mandi Nyay Mobile Smoke Tests", () => {
-  test("Welcome -> Language Switch -> Home -> Live Voice without horizontal overflow", async ({
+  test("Welcome -> Language Switch -> Home -> Live Voice sample extraction", async ({
     page,
   }) => {
     await page.goto("/");
     await assertNoHorizontalOverflow(page);
 
-    // Default Hindi brand name
     await expect(page.getByText("मंडी न्याय")).toBeVisible();
 
     // Switch to Marathi
@@ -31,29 +30,36 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText("Start Voice Hisaab")).toBeVisible();
 
-    // Navigate to Live Voice
+    // Navigate to Live Voice and test one-tap sample phrase extraction
     await page.getByRole("link", { name: /Start Voice Hisaab/i }).click();
     await expect(page).toHaveURL(/\/voice$/);
     await assertNoHorizontalOverflow(page);
     await expect(
       page.getByText("Mic activates only when you tap Start")
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: /25 quintals of wheat/i })
+      .click();
     await expect(
-      page.getByRole("button", { name: /Start Talking/i }).first()
+      page.getByText("Captured Details (Ready to Check)")
     ).toBeVisible();
   });
 
-  test("Review -> 25 Quintal Wheat Demo -> Authoritative Reconciliation Result", async ({
+  test("Review -> 25 Quintal Wheat Demo -> Reconcile -> Share -> History -> Receipt -> Profile", async ({
     page,
   }) => {
+    // Switch to English first
+    await page.goto("/");
+    await page.getByRole("button", { name: /English/i }).click();
+
     await page.goto("/review");
     await assertNoHorizontalOverflow(page);
 
     await page
-      .getByRole("button", { name: /Load 25 Quintal Wheat Demo Case/i })
+      .getByRole("button", { name: /Fill 25 Quintal Wheat Example/i })
       .click();
     await page
-      .getByRole("button", { name: /Confirm & Calculate Hisaab/i })
+      .getByRole("button", { name: /Calculate Exact Hisaab/i })
       .click();
 
     await expect(page).toHaveURL(/\/reconcile$/);
@@ -61,32 +67,36 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await expect(
       page.getByRole("heading", { name: "Unexplained Shortfall" })
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Listen to Hisaab/i })
+    ).toBeVisible();
     await expect(page.getByText("₹60,000.00")).toBeVisible();
     await expect(page.getByText("₹55,600.00")).toBeVisible();
     await expect(page.getByText("₹2,600.00")).toBeVisible();
 
-    // Save to History and verify on /history
-    await page.getByRole("button", { name: /Save Record to History/i }).click();
-    await page.getByRole("link", { name: /Save & Share Proof/i }).click();
+    // Save to History and verify Share
+    await page.getByRole("button", { name: /Save Record/i }).click();
+    await page.getByRole("link", { name: /Download PDF \/ Share/i }).click();
     await expect(page).toHaveURL(/\/share$/);
     await assertNoHorizontalOverflow(page);
     await expect(
       page.getByRole("button", { name: /Download PDF Hisaab Report/i })
     ).toBeVisible();
 
+    // Verify History
     await page.goto("/history");
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText(/Wheat/i).first()).toBeVisible();
 
-    // Receipt Demo
+    // Verify Receipt Demo
     await page.goto("/receipt");
     await assertNoHorizontalOverflow(page);
     await page.getByRole("button", { name: /Try Demo Mandi Receipt/i }).click();
-    await expect(page.getByText("Detected Receipt Text")).toBeVisible();
+    await expect(page.getByText("Detected Receipt Details")).toBeVisible();
 
-    // Profile & Privacy
+    // Verify Profile
     await page.goto("/profile");
     await assertNoHorizontalOverflow(page);
-    await expect(page.getByText("Account & Storage Mode")).toBeVisible();
+    await expect(page.getByText("Access Mode")).toBeVisible();
   });
 });
