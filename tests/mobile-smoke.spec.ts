@@ -64,5 +64,29 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await expect(page.getByText("₹60,000.00")).toBeVisible();
     await expect(page.getByText("₹55,600.00")).toBeVisible();
     await expect(page.getByText("₹2,600.00")).toBeVisible();
+
+    // Save to History and verify on /history
+    await page.getByRole("button", { name: /Save Record to History/i }).click();
+    await page.getByRole("link", { name: /Save & Share Proof/i }).click();
+    await expect(page).toHaveURL(/\/share$/);
+    await assertNoHorizontalOverflow(page);
+    await expect(
+      page.getByRole("button", { name: /Download PDF Hisaab Report/i })
+    ).toBeVisible();
+
+    await page.goto("/history");
+    await assertNoHorizontalOverflow(page);
+    await expect(page.getByText(/Wheat/i).first()).toBeVisible();
+
+    // Receipt Demo
+    await page.goto("/receipt");
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole("button", { name: /Try Demo Mandi Receipt/i }).click();
+    await expect(page.getByText("Detected Receipt Text")).toBeVisible();
+
+    // Profile & Privacy
+    await page.goto("/profile");
+    await assertNoHorizontalOverflow(page);
+    await expect(page.getByText("Account & Storage Mode")).toBeVisible();
   });
 });

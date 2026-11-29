@@ -72,9 +72,10 @@ export default function ReconcileResultsPage() {
   const handleSaveLocal = () => {
     if (!reconciliation) return;
     const saleId = draft.savedSaleId ?? `sale_${draft.id}`;
+    const cropName = draft.cropName?.value ?? "Crop Sale";
     saveLocalSale({
       id: saleId,
-      cropName: draft.cropName?.value ?? "Crop Sale",
+      cropName,
       createdAt: new Date().toISOString(),
       breakdown: reconciliation,
       source: "local-trial",
@@ -85,6 +86,16 @@ export default function ReconcileResultsPage() {
       saleId,
       timestamp: new Date().toISOString(),
     });
+    // Best-effort cloud sync when Supabase is configured & user is signed in
+    void fetch("/api/sales", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idempotencyKey: saleId,
+        cropName,
+        breakdown: reconciliation,
+      }),
+    }).catch(() => {});
     setSaved(true);
   };
 
