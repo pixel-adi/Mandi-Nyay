@@ -1,18 +1,23 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, ShieldCheck, MessageSquarePlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowRight, ShieldCheck, MessageSquarePlus, Calculator } from "lucide-react";
 import { VoiceAssistant } from "@/components/opensource/voice-assistant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { saveLocalSale } from "@/db/local-history";
 import { cn } from "@/lib/cn";
 
 export function LiveVoicePanel() {
-  const { t } = useLocale();
-  const { draft } = useTransactionDraft();
+  const router = useRouter();
+  const { t, locale } = useLocale();
+  const { draft, setReconciliation, dispatchEvent } = useTransactionDraft();
+  const [calculating, setCalculating] = useState(false);
   const {
     state,
     audioLevel,
@@ -24,6 +29,56 @@ export function LiveVoicePanel() {
     toggleMute,
     simulateUserTranscript,
   } = useVoiceAgent();
+
+  const handleCalculateAndSave = async () => {
+    setCalculating(true);
+    try {
+      const res = await fetch("/api/sarvam/summarize-and-reconcile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cropName: draft.cropName?.value ?? "Crop Sale",
+          grossWeight: draft.grossWeight?.value,
+          weightUnit: draft.weightUnit?.value ?? "quintal",
+          ratePerUnit: draft.ratePerUnit?.value,
+          rateUnit: draft.rateUnit?.value ?? "quintal",
+          deductions: draft.deductions,
+          payments: draft.payments,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.breakdown) {
+        const saleId = `sale_${Date.now()}`;
+        saveLocalSale({
+          id: saleId,
+          cropName: data.cropName,
+          createdAt: new Date().toISOString(),
+          weightLabel: data.weightLabel,
+          rateLabel: data.rateLabel,
+          receiptSource: "voice",
+          breakdown: data.breakdown,
+          source: "local-trial",
+        });
+        window.dispatchEvent(new Event("mandi-nyay-history-change"));
+        dispatchEvent({
+          type: "SALE_SAVED",
+          saleId,
+          timestamp: new Date().toISOString(),
+        });
+        setReconciliation(data.breakdown);
+        router.push("/reconcile");
+      }
+    } finally {
+      setCalculating(false);
+    }
+  };
+
+  const calcSaveLabel =
+    locale === "hi"
+      ? "पक्की पर्ची बनाएं व सहेजें"
+      : locale === "mr"
+        ? "पक्की पावती बनवा व जतन करा"
+        : "Calculate & Save Receipt";
 
   const statusLabel = t.voice.states[state];
 
@@ -117,13 +172,25 @@ export function LiveVoicePanel() {
               ))}
             </div>
 
-            <Link
-              href="/review"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--mn-primary)] px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              <span>{t.voice.actions.reviewDraft}</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="grid grid-cols-1 gap-2">
+              <Button
+                type="button"
+                size="lg"
+                disabled={calculating}
+                onClick={() => void handleCalculateAndSave()}
+                className="w-full"
+              >
+                <Calculator className="h-4 w-4" />
+                <span>{calculating ? "..." : calcSaveLabel}</span>
+              </Button>
+              <Link
+                href="/review"
+                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-4 py-2 text-xs font-semibold text-[var(--mn-dark-text)]"
+              >
+                <span>{t.voice.actions.reviewDraft}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </CardContent>
         </Card>
       )}

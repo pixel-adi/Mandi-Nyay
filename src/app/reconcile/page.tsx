@@ -15,21 +15,13 @@ import {
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { StepProgress } from "@/components/layout/step-progress";
+import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { saveLocalSale } from "@/db/local-history";
 import { cn } from "@/lib/cn";
-
-function formatINR(value: string): string {
-  const num = Number(value);
-  if (Number.isNaN(num)) return `₹${value}`;
-  return `₹${num.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 export default function ReconcileResultsPage() {
   const { t, locale } = useLocale();
@@ -113,6 +105,13 @@ export default function ReconcileResultsPage() {
       id: saleId,
       cropName,
       createdAt: new Date().toISOString(),
+      weightLabel: draft.grossWeight?.value
+        ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
+        : undefined,
+      rateLabel: draft.ratePerUnit?.value
+        ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
+        : undefined,
+      receiptSource: "manual",
       breakdown: reconciliation,
       source: "local-trial",
     });
@@ -130,7 +129,7 @@ export default function ReconcileResultsPage() {
       <div className="space-y-5">
         <StepProgress current={3} />
 
-        {/* Outcome Banner */}
+        {/* Outcome Summary Banner + Spoken Readout */}
         <div
           className={cn(
             "rounded-3xl border p-5 space-y-3",
@@ -153,9 +152,6 @@ export default function ReconcileResultsPage() {
               />
             )}
             <div>
-              <p className="text-xs font-semibold text-[var(--mn-muted-text)]">
-                {draft.cropName?.value ?? "Crop Sale"}
-              </p>
               <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
                 {outcomeMeta.title}
               </h1>
@@ -165,7 +161,6 @@ export default function ReconcileResultsPage() {
             </div>
           </div>
 
-          {/* Spoken Audio Readout Button */}
           <Button
             type="button"
             variant="outline"
@@ -187,80 +182,23 @@ export default function ReconcileResultsPage() {
           </Button>
         </div>
 
-        {/* Breakdown Card */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">{t.reconcile.breakdownTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">
-                {t.reconcile.grossAmount}
-              </span>
-              <span className="font-semibold">
-                {formatINR(reconciliation.grossAmount)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">
-                {t.reconcile.quantityDeduction}
-              </span>
-              <span className="font-medium text-[var(--mn-danger)]">
-                - {formatINR(reconciliation.quantityDeductionAmount)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">
-                {t.reconcile.monetaryDeduction}
-              </span>
-              <span className="font-medium text-[var(--mn-danger)]">
-                - {formatINR(reconciliation.monetaryDeductionAmount)}
-              </span>
-            </div>
-            <div className="border-t border-[var(--mn-border)] pt-2.5 flex justify-between text-base font-bold">
-              <span>{t.reconcile.expectedPayment}</span>
-              <span className="text-[var(--mn-primary)]">
-                {formatINR(reconciliation.expectedPayment)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">
-                {t.reconcile.totalReceived}
-              </span>
-              <span className="font-semibold">
-                {formatINR(reconciliation.totalReceived)}
-              </span>
-            </div>
-            {Number(reconciliation.pendingPromisedAmount) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-[var(--mn-muted-text)]">
-                  {t.reconcile.pendingPromised}
-                </span>
-                <span className="font-semibold text-[var(--mn-dark-text)]">
-                  {formatINR(reconciliation.pendingPromisedAmount)}
-                </span>
-              </div>
-            )}
-            <div className="border-t border-[var(--mn-border)] pt-2.5 flex justify-between text-base font-bold">
-              <span>
-                {Number(reconciliation.difference) >= 0
-                  ? t.reconcile.shortfallLabel
-                  : t.reconcile.extraLabel}
-              </span>
-              <span
-                className={
-                  Number(reconciliation.difference) > 0
-                    ? "text-[var(--mn-danger)]"
-                    : "text-[var(--mn-primary)]"
-                }
-              >
-                {formatINR(
-                  String(Math.abs(Number(reconciliation.difference)))
-                )}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Authentic Paper-Style Mandi Receipt */}
+        <PaperReceiptCard
+          receiptId={draft.savedSaleId ?? draft.id}
+          cropName={draft.cropName?.value ?? "Crop Sale"}
+          createdAt={draft.updatedAt || new Date().toISOString()}
+          weightLabel={
+            draft.grossWeight?.value
+              ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
+              : undefined
+          }
+          rateLabel={
+            draft.ratePerUnit?.value
+              ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
+              : undefined
+          }
+          breakdown={reconciliation}
+        />
 
         {/* Warnings */}
         {reconciliation.warnings.length > 0 && (
@@ -274,7 +212,7 @@ export default function ReconcileResultsPage() {
           </div>
         )}
 
-        {/* Next Actions */}
+        {/* Actions */}
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             href="/review"

@@ -30,7 +30,18 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText("Start Voice Hisaab")).toBeVisible();
 
-    // Navigate to Live Voice and test one-tap sample phrase extraction
+    // Test Integrated Quick Calculator in top bar
+    await page.getByRole("button", { name: "Open Calculator" }).click();
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    await page.getByRole("button", { name: "5", exact: true }).click();
+    await page.getByRole("button", { name: "×", exact: true }).click();
+    await page.getByRole("button", { name: "1", exact: true }).click();
+    await page.getByRole("button", { name: "0", exact: true }).click();
+    await page.getByRole("button", { name: "=", exact: true }).click();
+    await expect(page.getByTestId("calc-display")).toHaveText("250");
+    await page.getByRole("button", { name: "Close calculator" }).click();
+
+    // Navigate to Live Voice and test one-tap sample phrase + 1-tap Calculate & Save
     await page.getByRole("link", { name: /Start Voice Hisaab/i }).click();
     await expect(page).toHaveURL(/\/voice$/);
     await assertNoHorizontalOverflow(page);
@@ -43,6 +54,11 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await expect(
       page.getByText("Captured Details (Ready to Check)")
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: /Calculate & Save Receipt/i })
+      .click();
+    await expect(page).toHaveURL(/\/reconcile$/);
+    await expect(page.getByText("#MN-").first()).toBeVisible();
   });
 
   test("Review -> 25 Quintal Wheat Demo -> Reconcile -> Share -> History -> Receipt -> Profile", async ({
@@ -83,10 +99,14 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
       page.getByRole("button", { name: /Download PDF Hisaab Report/i })
     ).toBeVisible();
 
-    // Verify History
+    // Verify History & Filter Chips
     await page.goto("/history");
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText(/Wheat/i).first()).toBeVisible();
+    await page.getByRole("button", { name: "Shortfall", exact: true }).click();
+    await expect(page.getByText(/Wheat/i).first()).toBeVisible();
+    await page.getByRole("button", { name: "Matched", exact: true }).click();
+    await expect(page.getByText("No saved crop sales yet")).toBeVisible();
 
     // Verify Receipt Demo
     await page.goto("/receipt");

@@ -1,55 +1,208 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Trash2, Plus, History as HistoryIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import Decimal from "decimal.js";
+import { Trash2, Plus, Search, History as HistoryIcon } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
+import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { Card, CardContent } from "@/components/ui/card";
-import { deleteLocalSale } from "@/db/local-history";
+import {
+  deleteLocalSale,
+  filterSavedSales,
+  type HistoryOutcomeFilter,
+  type HistoryPeriodFilter,
+} from "@/db/local-history";
 import { useLocalSales } from "@/db/use-local-sales";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { cn } from "@/lib/cn";
 
-function formatINR(value: string): string {
-  const num = Number(value);
-  if (Number.isNaN(num)) return `₹${value}`;
-  return `₹${num.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export default function HistoryPage() {
-  const { t } = useLocale();
+  const router = useRouter();
+  const { t, locale } = useLocale();
   const sales = useLocalSales();
+  const { setReconciliation, dispatchEvent } = useTransactionDraft();
+
+  const [query, setQuery] = useState("");
+  const [outcome, setOutcome] = useState<HistoryOutcomeFilter>("ALL");
+  const [period, setPeriod] = useState<HistoryPeriodFilter>("all");
+
+  const filtered = useMemo(
+    () => filterSavedSales(sales, { query, outcome, period }),
+    [sales, query, outcome, period]
+  );
+
+  const totals = useMemo(() => {
+    let expected = new Decimal(0);
+    let received = new Decimal(0);
+    for (const s of filtered) {
+      expected = expected.plus(s.breakdown.expectedPayment || 0);
+      received = received.plus(s.breakdown.totalReceived || 0);
+    }
+    return {
+      expected: expected.toNumber().toLocaleString("en-IN"),
+      received: received.toNumber().toLocaleString("en-IN"),
+    };
+  }, [filtered]);
 
   const handleDelete = (id: string) => {
     deleteLocalSale(id);
     window.dispatchEvent(new Event("mandi-nyay-history-change"));
   };
 
+  const outcomeChips: Array<{ id: HistoryOutcomeFilter; label: string }> = [
+    {
+      id: "ALL",
+      label: locale === "hi" ? "सभी" : locale === "mr" ? "सर्व" : "All",
+    },
+    {
+      id: "UNEXPLAINED_SHORTFALL",
+      label:
+        locale === "hi" ? "कम पैसे" : locale === "mr" ? "कमी पैसे" : "Shortfall",
+    },
+    {
+      id: "MATCHED",
+      label:
+        locale === "hi" ? "सही मिला" : locale === "mr" ? "जुळले" : "Matched",
+    },
+    {
+      id: "PARTIALLY_PAID",
+      label:
+        locale === "hi" ? "बकाया" : locale === "mr" ? "बाकी" : "Partial",
+    },
+  ];
+
+  const periodChips: Array<{ id: HistoryPeriodFilter; label: string }> = [
+    {
+      id: "all",
+      label: locale === "hi" ? "पूरा समय" : locale === "mr" ? "सर्व" : "All Time",
+    },
+    {
+      id: "today",
+      label: locale === "hi" ? "आज" : locale === "mr" ? "आज" : "Today",
+    },
+    {
+      id: "7d",
+      label: locale === "hi" ? "7 दिन" : locale === "mr" ? "7 दिवस" : "7 Days",
+    },
+    {
+      id: "30d",
+      label: locale === "hi" ? "30 दिन" : locale === "mr" ? "30 दिवस" : "30 Days",
+    },
+  ];
+
+  const searchPlaceholder =
+    locale === "hi"
+      ? "फसल खोजें (जैसे: गेहूँ, सोयाबीन)..."
+      : locale === "mr"
+        ? "पीक शोधा (उदा. गहू, सोयाबीन)..."
+        : "Search crop (e.g. Wheat, Soybean)...";
+
   return (
-    <MobileShell title={t.history.title}>
-      <div className="space-y-5">
+    <MobileShell title={t.history.title} greenHeader>
+      {/* Curved Deep Green Header with Embedded Search */}
+      <div className="rounded-b-[28px] bg-[var(--mn-primary)] px-4 pt-2 pb-10 text-white space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
-              {t.history.title}
-            </h1>
-            <p className="text-xs text-[var(--mn-muted-text)]">
-              {t.history.subtitle}
-            </p>
+            <h1 className="text-xl font-bold">{t.history.title}</h1>
+            <p className="text-xs text-white/80">{t.history.subtitle}</p>
           </div>
           <Link
             href="/review"
-            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mn-primary)] px-3 py-2 text-xs font-semibold text-white"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-[var(--mn-warm-accent)] px-3 py-2 text-xs font-bold text-[var(--mn-dark-text)]"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{t.history.newBtn}</span>
+            <span>{t.history.newBtn.replace(/^\+\s*/, "")}</span>
           </Link>
         </div>
 
-        {sales.length === 0 ? (
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="min-h-11 w-full rounded-2xl border border-white/20 bg-white/15 pl-10 pr-4 text-sm text-white placeholder:text-white/70 focus:bg-white/20 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Overlapping Summary & Filter Section */}
+      <div className="-mt-6 space-y-4 px-4">
+        {/* Summary Totals Card */}
+        <Card className="shadow-sm">
+          <CardContent className="grid grid-cols-3 gap-2 p-3.5 text-center">
+            <div>
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {locale === "hi" ? "पर्चियां" : locale === "mr" ? "पावत्या" : "Receipts"}
+              </p>
+              <p className="text-base font-bold text-[var(--mn-dark-text)]">
+                {filtered.length}
+              </p>
+            </div>
+            <div className="border-x border-[var(--mn-border)]">
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {t.history.expected}
+              </p>
+              <p className="text-sm font-bold text-[var(--mn-primary)]">
+                ₹{totals.expected}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {t.history.received}
+              </p>
+              <p className="text-sm font-bold text-[var(--mn-dark-text)]">
+                ₹{totals.received}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Easy Filter Chips */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {outcomeChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setOutcome(chip.id)}
+                className={cn(
+                  "min-h-9 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  outcome === chip.id
+                    ? "border-[var(--mn-primary)] bg-[var(--mn-primary)] text-white"
+                    : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-dark-text)]"
+                )}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {periodChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setPeriod(chip.id)}
+                className={cn(
+                  "min-h-8 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                  period === chip.id
+                    ? "border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] font-semibold text-[var(--mn-dark-text)]"
+                    : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-muted-text)]"
+                )}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Saved Paper Receipts */}
+        {filtered.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
@@ -70,66 +223,38 @@ export default function HistoryPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
-            {sales.map((item) => {
-              const isShortfall =
-                item.breakdown.outcome === "UNEXPLAINED_SHORTFALL" ||
-                item.breakdown.outcome === "SOURCE_CONFLICT";
-              const outcomeTitle =
-                t.reconcile.outcomes[item.breakdown.outcome]?.title ??
-                item.breakdown.outcome;
-              return (
-                <Card key={item.id}>
-                  <CardContent className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-[var(--mn-dark-text)]">
-                          {item.cropName}
-                        </p>
-                        <p className="text-[11px] text-[var(--mn-muted-text)]">
-                          {new Date(item.createdAt).toLocaleString("en-IN")}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="Delete record"
-                        onClick={() => handleDelete(item.id)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--mn-danger)] hover:bg-[var(--mn-danger-soft)] cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs">
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 font-semibold",
-                          isShortfall
-                            ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
-                            : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                        )}
-                      >
-                        {outcomeTitle}
-                      </span>
-                      <span className="font-semibold text-[var(--mn-dark-text)]">
-                        {t.history.expected}:{" "}
-                        {formatINR(item.breakdown.expectedPayment)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-[var(--mn-border)] pt-2 text-xs text-[var(--mn-muted-text)]">
-                      <span>
-                        {t.history.received}:{" "}
-                        {formatINR(item.breakdown.totalReceived)}
-                      </span>
-                      <span className="font-semibold text-[var(--mn-dark-text)]">
-                        {t.history.diff}: {formatINR(item.breakdown.difference)}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+          <div className="space-y-3.5">
+            {filtered.map((item) => (
+              <div key={item.id} className="relative">
+                <PaperReceiptCard
+                  receiptId={item.id}
+                  cropName={item.cropName}
+                  createdAt={item.createdAt}
+                  weightLabel={item.weightLabel}
+                  rateLabel={item.rateLabel}
+                  breakdown={item.breakdown}
+                  onClick={() => {
+                    dispatchEvent({
+                      type: "SALE_FIELD_UPDATED",
+                      field: "cropName",
+                      value: item.cropName,
+                      source: "manual",
+                      timestamp: new Date().toISOString(),
+                    });
+                    setReconciliation(item.breakdown);
+                    router.push("/reconcile");
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label="Delete record"
+                  onClick={() => handleDelete(item.id)}
+                  className="absolute right-2 top-11 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--mn-danger)]/80 hover:bg-[var(--mn-danger-soft)] hover:text-[var(--mn-danger)] cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </div>

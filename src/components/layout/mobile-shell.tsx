@@ -1,22 +1,30 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Mic, History, User, Globe } from "lucide-react";
+import { Home, Mic, History, Settings, Globe, Calculator } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { MicIndicator } from "./mic-indicator";
+import { QuickCalculatorSheet } from "./quick-calculator-sheet";
 import { cn } from "@/lib/cn";
 
 interface MobileShellProps {
   children: React.ReactNode;
   title?: string;
   hideNav?: boolean;
+  greenHeader?: boolean;
 }
 
-export function MobileShell({ children, title, hideNav = false }: MobileShellProps) {
+export function MobileShell({
+  children,
+  title,
+  hideNav = false,
+  greenHeader = false,
+}: MobileShellProps) {
   const pathname = usePathname();
   const { t, locale, setLocale } = useLocale();
+  const [calcOpen, setCalcOpen] = useState(false);
 
   const cycleLocale = () => {
     const order = ["hi", "mr", "en"] as const;
@@ -28,51 +36,93 @@ export function MobileShell({ children, title, hideNav = false }: MobileShellPro
     { href: "/home", label: t.nav.home, icon: Home },
     { href: "/voice", label: t.nav.voice, icon: Mic },
     { href: "/history", label: t.nav.history, icon: History },
-    { href: "/profile", label: t.nav.profile, icon: User },
+    { href: "/profile", label: t.nav.profile, icon: Settings },
   ];
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-[var(--mn-background)] text-[var(--mn-dark-text)]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[var(--mn-border)] bg-[var(--mn-background)]/95 px-4 py-3 backdrop-blur-xs">
-        <Link href="/home" className="flex items-center gap-2 min-w-0">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--mn-primary)] text-sm font-bold text-white">
+      <header
+        className={cn(
+          "sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 transition-colors",
+          greenHeader
+            ? "bg-[var(--mn-primary)] text-white"
+            : "border-b border-[var(--mn-border)] bg-[var(--mn-background)]/95 backdrop-blur-xs"
+        )}
+      >
+        <Link href="/home" className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
+              greenHeader
+                ? "bg-white/15 text-white"
+                : "bg-[var(--mn-primary)] text-white"
+            )}
+          >
             म
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold leading-tight text-[var(--mn-dark-text)]">
+            <p
+              className={cn(
+                "truncate text-sm font-bold leading-tight",
+                greenHeader ? "text-white" : "text-[var(--mn-dark-text)]"
+              )}
+            >
               {title ?? t.brand.name}
             </p>
-            <p className="truncate text-[11px] text-[var(--mn-muted-text)]">
+            <p
+              className={cn(
+                "truncate text-[11px]",
+                greenHeader ? "text-white/80" : "text-[var(--mn-muted-text)]"
+              )}
+            >
               {t.brand.tagline}
             </p>
           </div>
         </Link>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <MicIndicator />
+          <button
+            type="button"
+            onClick={() => setCalcOpen(true)}
+            aria-label="Open Calculator"
+            className={cn(
+              "inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer",
+              greenHeader
+                ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-primary)] hover:bg-[var(--mn-soft-green)]"
+            )}
+          >
+            <Calculator className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={cycleLocale}
             aria-label={t.common.changeLanguage}
-            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)] cursor-pointer"
+            className={cn(
+              "inline-flex min-h-10 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
+              greenHeader
+                ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]"
+            )}
           >
-            <Globe className="h-3.5 w-3.5 text-[var(--mn-primary)]" />
+            <Globe className="h-3.5 w-3.5" />
             <span>{locale.toUpperCase()}</span>
           </button>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className={cn("flex-1 px-4 py-4", !hideNav && "pb-24")}>
-        {children}
+      <main className={cn("flex-1", !hideNav && "pb-28")}>
+        {greenHeader ? children : <div className="px-4 py-4">{children}</div>}
       </main>
 
-      {/* Bottom Navigation */}
+      {/* Floating Pill Bottom Navigation */}
       {!hideNav && (
         <nav
           aria-label="Primary"
-          className="fixed bottom-0 left-1/2 z-20 w-full max-w-md -translate-x-1/2 border-t border-[var(--mn-border)] bg-[var(--mn-surface)]/95 px-2 py-1.5 backdrop-blur-xs"
+          className="fixed bottom-3 left-1/2 z-20 w-[calc(100%-24px)] max-w-[424px] -translate-x-1/2 rounded-3xl border border-[var(--mn-border)] bg-[var(--mn-surface)]/95 p-1.5 shadow-lg backdrop-blur-sm"
         >
           <ul className="grid grid-cols-4 gap-1">
             {navItems.map((item) => {
@@ -83,13 +133,13 @@ export function MobileShell({ children, title, hideNav = false }: MobileShellPro
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-xs font-medium transition-colors",
+                      "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-medium transition-colors",
                       active
-                        ? "bg-[var(--mn-soft-green)] font-semibold text-[var(--mn-primary)]"
-                        : "text-[var(--mn-muted-text)] hover:bg-[var(--mn-soft-green)]/40"
+                        ? "bg-[var(--mn-primary)] font-semibold text-white shadow-xs"
+                        : "text-[var(--mn-muted-text)] hover:bg-[var(--mn-soft-green)]/50"
                     )}
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-4.5 w-4.5" />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 </li>
@@ -98,6 +148,8 @@ export function MobileShell({ children, title, hideNav = false }: MobileShellPro
           </ul>
         </nav>
       )}
+
+      <QuickCalculatorSheet open={calcOpen} onClose={() => setCalcOpen(false)} />
     </div>
   );
 }
