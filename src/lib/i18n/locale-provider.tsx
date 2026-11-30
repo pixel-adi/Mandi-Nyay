@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useSyncExternalStore } from "react";
-import { dictionaries, type Locale, type TranslationDictionary } from "./dictionaries";
+import { dictionaries, isSupportedLocale, type Locale, type TranslationDictionary } from "./dictionaries";
 
 interface LocaleContextValue {
   locale: Locale;
@@ -18,11 +18,11 @@ function getSnapshot(): Locale {
   if (typeof window === "undefined") return "hi";
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "hi" || saved === "mr" || saved === "en") {
+    if (saved && isSupportedLocale(saved)) {
       return saved;
     }
   } catch {
-    // Ignore storage errors in restricted environments
+    // Ignore storage errors
   }
   return "hi";
 }

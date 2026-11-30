@@ -14,13 +14,18 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page.goto("/");
     await assertNoHorizontalOverflow(page);
 
-    // Dismiss splash if visible
-    const skipBtn = page.getByRole("button", { name: "Skip" });
-    if (await skipBtn.isVisible().catch(() => false)) {
-      await skipBtn.click();
-    }
+    // Wait for auto-advancing splash if active (no Skip button)
+    await expect(page.locator("h1")).toContainText("बोलकर अपनी फसल का सही हिसाब जानें", {
+      timeout: 5000,
+    });
 
-    await expect(page.locator("h1")).toContainText("मंडी न्याय");
+    // Switch to Kannada
+    await page.getByRole("button", { name: /ಕನ್ನಡ/i }).click();
+    await expect(page.getByText("ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ")).toBeVisible();
+
+    // Switch to Tamil
+    await page.getByRole("button", { name: /தமிழ்/i }).click();
+    await expect(page.getByText("உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்")).toBeVisible();
 
     // Switch to Marathi
     await page.getByRole("button", { name: /मराठी/i }).click();
@@ -31,7 +36,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await expect(page.getByText("Choose your language")).toBeVisible();
 
     // Continue to Farmer Home
-    await page.getByRole("button", { name: /Continue/i }).click();
+    await page.getByRole("button", { name: /Get Started/i }).click();
     await expect(page).toHaveURL(/\/home$/);
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText("Start Voice Hisaab")).toBeVisible();
@@ -58,7 +63,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
       .getByRole("button", { name: /25 quintals of wheat/i })
       .click();
     await expect(
-      page.getByText("Captured Details (Ready to Check)")
+      page.getByRole("heading", { name: "Captured Details" })
     ).toBeVisible();
     await expect(page.getByText("Heard").first()).toBeVisible();
     await page

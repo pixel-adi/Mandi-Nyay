@@ -42,7 +42,7 @@ function compute(aStr: string, bStr: string, op: Op): string {
 }
 
 export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProps) {
-  const { locale } = useLocale();
+  const { t } = useLocale();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<string | null>(null);
   const [op, setOp] = useState<Op>(null);
@@ -50,12 +50,7 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
 
   if (!open) return null;
 
-  const title =
-    locale === "hi"
-      ? "मंडी कैलकुलेटर"
-      : locale === "mr"
-        ? "मंडी कॅल्क्युलेटर"
-        : "Mandi Calculator";
+  const title = t.calculator.title;
 
   const pressDigit = (d: string) => {
     if (freshInput) {

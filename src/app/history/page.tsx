@@ -22,7 +22,7 @@ import { cn } from "@/lib/cn";
 
 export default function HistoryPage() {
   const router = useRouter();
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const sales = useLocalSales();
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
 
@@ -103,52 +103,20 @@ export default function HistoryPage() {
   };
 
   const outcomeChips: Array<{ id: HistoryOutcomeFilter; label: string }> = [
-    {
-      id: "ALL",
-      label: locale === "hi" ? "सभी" : locale === "mr" ? "सर्व" : "All",
-    },
-    {
-      id: "UNEXPLAINED_SHORTFALL",
-      label:
-        locale === "hi" ? "कम पैसे" : locale === "mr" ? "कमी पैसे" : "Shortfall",
-    },
-    {
-      id: "MATCHED",
-      label:
-        locale === "hi" ? "सही मिला" : locale === "mr" ? "जुळले" : "Matched",
-    },
-    {
-      id: "PARTIALLY_PAID",
-      label:
-        locale === "hi" ? "बकाया" : locale === "mr" ? "बाकी" : "Partial",
-    },
+    { id: "ALL", label: t.history.chips.all },
+    { id: "UNEXPLAINED_SHORTFALL", label: t.history.chips.shortfall },
+    { id: "MATCHED", label: t.history.chips.matched },
+    { id: "PARTIALLY_PAID", label: t.history.chips.partial },
   ];
 
   const periodChips: Array<{ id: HistoryPeriodFilter; label: string }> = [
-    {
-      id: "all",
-      label: locale === "hi" ? "पूरा समय" : locale === "mr" ? "सर्व" : "All Time",
-    },
-    {
-      id: "today",
-      label: locale === "hi" ? "आज" : locale === "mr" ? "आज" : "Today",
-    },
-    {
-      id: "7d",
-      label: locale === "hi" ? "7 दिन" : locale === "mr" ? "7 दिवस" : "7 Days",
-    },
-    {
-      id: "30d",
-      label: locale === "hi" ? "30 दिन" : locale === "mr" ? "30 दिवस" : "30 Days",
-    },
+    { id: "all", label: t.history.chips.allTime },
+    { id: "today", label: t.history.chips.today },
+    { id: "7d", label: t.history.chips.days7 },
+    { id: "30d", label: t.history.chips.days30 },
   ];
 
-  const searchPlaceholder =
-    locale === "hi"
-      ? "फसल खोजें (जैसे: गेहूँ, सोयाबीन)..."
-      : locale === "mr"
-        ? "पीक शोधा (उदा. गहू, सोयाबीन)..."
-        : "Search crop (e.g. Wheat, Soybean)...";
+  const searchPlaceholder = t.history.searchPlaceholder;
 
   return (
     <MobileShell title={t.history.title} greenHeader>
@@ -187,7 +155,7 @@ export default function HistoryPage() {
           <CardContent className="grid grid-cols-3 gap-2 p-3.5 text-center">
             <div>
               <p className="text-[11px] text-[var(--mn-muted-text)]">
-                {locale === "hi" ? "पर्चियां" : locale === "mr" ? "पावत्या" : "Receipts"}
+                {t.history.receiptsCount}
               </p>
               <p className="text-base font-bold text-[var(--mn-dark-text)]">
                 {filtered.length}
@@ -257,13 +225,7 @@ export default function HistoryPage() {
           className="mn-neu-pill flex min-h-12 items-center justify-center gap-2 rounded-full border border-[var(--mn-primary)]/25 bg-[var(--mn-soft-green)] px-4 py-2.5 text-xs font-bold text-[var(--mn-primary)]"
         >
           <Mic className="h-4 w-4 shrink-0" />
-          <span>
-            {locale === "hi"
-              ? "पूछें: “पिछली बार गेहूँ किस भाव बिका?”"
-              : locale === "mr"
-                ? "विचारा: “मागच्या वेळी गहू कोणत्या दराने विकला?”"
-                : "Ask by voice: “What rate did I get for wheat?”"}
-          </span>
+          <span>{t.history.voiceAskPill}</span>
         </Link>
 
         {/* Saved Paper Receipts */}
@@ -291,11 +253,7 @@ export default function HistoryPage() {
                   onClick={handleLoadSampleHistory}
                   className="inline-flex min-h-10 items-center rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 py-1.5 text-xs font-semibold text-[var(--mn-dark-text)] cursor-pointer hover:bg-[var(--mn-soft-green)]/30"
                 >
-                  {locale === "hi"
-                    ? "नमूना इतिहास भरें (डेमो)"
-                    : locale === "mr"
-                      ? "नमुना इतिहास भरा (डेमो)"
-                      : "Load Sample History (Demo)"}
+                  {t.history.loadSampleBtn}
                 </button>
               )}
             </CardContent>

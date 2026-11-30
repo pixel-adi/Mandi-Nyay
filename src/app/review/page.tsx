@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 import type { DeductionInput, PaymentInput, WeightUnit } from "@/finance/types";
 
 const CROP_CHIPS = [
@@ -325,7 +326,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
           ? `${cropName || "पीक"}, वजन ${w} ${weightUnit}, दर ${r} रुपये, मिळाले ${p} रुपये.`
           : `${cropName || "Crop"}, weight ${w} ${weightUnit}, rate ${r} rupees, received ${p} rupees.`;
     const utt = new SpeechSynthesisUtterance(text);
-    utt.lang = locale === "hi" ? "hi-IN" : locale === "mr" ? "mr-IN" : "en-IN";
+    utt.lang = SPEECH_LANG_MAP[locale];
     utt.onend = () => setSpeaking(false);
     utt.onerror = () => setSpeaking(false);
     window.speechSynthesis.cancel();
@@ -385,11 +386,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
             {speaking ? t.reconcile.stopListenBtn : t.reconcile.listenBtn}
           </p>
           <p className="text-xs text-[var(--mn-muted-text)]">
-            {locale === "hi"
-              ? "गणना से पहले अपना पूरा हिसाब सुनकर जांचें"
-              : locale === "mr"
-                ? "हिशोबापूर्वी तुमचा संपूर्ण तपशील ऐकून तपासा"
-                : "Hear your entered figures read back before calculating"}
+            {t.review.listenHint}
           </p>
         </div>
       </button>
@@ -399,13 +396,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
         href="/voice"
         className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-surface)] px-4 py-3 text-xs text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]/30"
       >
-        <span>
-          {locale === "hi"
-            ? "कुछ गलत है? बोलकर बदलें — जैसे “भाव 2200 था”"
-            : locale === "mr"
-              ? "काही चूक आहे? बोलून बदला — उदा. “दर 2200 होता”"
-              : "Something off? Tap to speak a correction instead of typing"}
-        </span>
+        <span>{t.review.voiceCorrectionHint}</span>
         <Mic className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
       </Link>
 

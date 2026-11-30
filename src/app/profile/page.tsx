@@ -6,15 +6,9 @@ import { MobileShell } from "@/components/layout/mobile-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import type { Locale } from "@/lib/i18n/dictionaries";
+import { LANGUAGE_LIST } from "@/lib/i18n/dictionaries";
 import { clearLocalSales } from "@/db/local-history";
 import { cn } from "@/lib/cn";
-
-const LOCALES: Array<{ code: Locale; label: string }> = [
-  { code: "hi", label: "हिन्दी (Hindi)" },
-  { code: "mr", label: "मराठी (Marathi)" },
-  { code: "en", label: "English" },
-];
 
 export default function ProfilePage() {
   const { locale, setLocale, t } = useLocale();
@@ -61,8 +55,8 @@ export default function ProfilePage() {
               <span>{t.profile.languageTitle}</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-2">
-            {LOCALES.map((item) => (
+          <CardContent className="grid grid-cols-2 gap-2">
+            {LANGUAGE_LIST.map((item) => (
               <button
                 key={item.code}
                 type="button"
@@ -74,8 +68,10 @@ export default function ProfilePage() {
                     : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-dark-text)]"
                 )}
               >
-                <span>{item.label}</span>
-                {locale === item.code && <span>{t.profile.active}</span>}
+                <span>{item.native}</span>
+                {locale === item.code && (
+                  <span className="text-[10px]">{t.profile.active}</span>
+                )}
               </button>
             ))}
           </CardContent>

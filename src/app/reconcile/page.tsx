@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 import { saveLocalSale } from "@/db/local-history";
 import { cn } from "@/lib/cn";
 
@@ -88,8 +89,7 @@ export default function ReconcileResultsPage() {
           : `${outcomeMeta.title}. Expected payment is ${reconciliation.expectedPayment} rupees. Total received is ${reconciliation.totalReceived} rupees. Difference is ${diffNum} rupees.`;
 
     const utterance = new SpeechSynthesisUtterance(speechText);
-    utterance.lang =
-      locale === "hi" ? "hi-IN" : locale === "mr" ? "mr-IN" : "en-IN";
+    utterance.lang = SPEECH_LANG_MAP[locale];
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
 
@@ -205,55 +205,21 @@ export default function ReconcileResultsPage() {
           <Card className="border-[var(--mn-border)]">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">
-                {locale === "hi"
-                  ? "अंतर की कुछ संभावित वजहें"
-                  : locale === "mr"
-                    ? "फरकाची काही संभाव्य कारणे"
-                    : "Possible reasons for the difference"}
+                {t.reconcile.reasonsTitle}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs leading-relaxed text-[var(--mn-muted-text)]">
               <ul className="list-disc pl-4 space-y-1">
-                <li>
-                  {locale === "hi"
-                    ? "कोई हमाली, तुलाई या मंडी शुल्क जो यहां दर्ज नहीं है"
-                    : locale === "mr"
-                      ? "हमाली, तोलाई किंवा मंडी शुल्क जे येथे नोंदवलेले नाही"
-                      : "Unrecorded hamali, weighing, or mandi fee"}
-                </li>
-                <li>
-                  {locale === "hi"
-                    ? "कोई पुराना एडवांस या उधारी जो इस रकम में जोड़ी गई हो"
-                    : locale === "mr"
-                      ? "कोणतीही जुनी उधारी किंवा अ‍ॅडव्हान्स वजा केला असावा"
-                      : "An earlier advance or loan adjusted in this payout"}
-                </li>
+                <li>{t.reconcile.reason1}</li>
+                <li>{t.reconcile.reason2}</li>
               </ul>
               <div className="rounded-xl bg-[var(--mn-soft-green)] p-3 text-[var(--mn-dark-text)]">
-                {locale === "hi" ? (
-                  <>
-                    व्यापारी से पूछ सकते हैं:{" "}
-                    <b>“₹{reconciliation.difference} किस बात के कटे?”</b>
-                  </>
-                ) : locale === "mr" ? (
-                  <>
-                    व्यापाऱ्याला विचारू शकता:{" "}
-                    <b>“₹{reconciliation.difference} कशासाठी वजा केले?”</b>
-                  </>
-                ) : (
-                  <>
-                    You can politely ask the buyer:{" "}
-                    <b>“What was ₹{reconciliation.difference} deducted for?”</b>
-                  </>
-                )}
+                {t.reconcile.askBuyerPrefix}{" "}
+                <b>
+                  “₹{reconciliation.difference} {t.reconcile.askBuyerSuffix}”
+                </b>
               </div>
-              <p className="text-[11px]">
-                {locale === "hi"
-                  ? "यह आपके दिए आंकड़ों का हिसाब है, किसी पर आरोप नहीं।"
-                  : locale === "mr"
-                    ? "हा तुमच्या आकडेवारीचा हिशोब आहे, कोणावर आरोप नाही."
-                    : "This calculation is based on your figures, not an accusation."}
-              </p>
+              <p className="text-[11px]">{t.reconcile.neutralNote}</p>
             </CardContent>
           </Card>
         )}
@@ -264,13 +230,7 @@ export default function ReconcileResultsPage() {
             href="/review"
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--mn-primary)] bg-[var(--mn-surface)] px-4 py-2 text-xs font-bold text-[var(--mn-primary)]"
           >
-            <span>
-              {locale === "hi"
-                ? "+ बाकी रकम मिली — जोड़ें"
-                : locale === "mr"
-                  ? "+ उरलेली रक्कम मिळाली — जोडा"
-                  : "+ Record Remaining Payment"}
-            </span>
+            <span>{t.reconcile.addRemainingBtn}</span>
           </Link>
         )}
 

@@ -23,7 +23,7 @@ import { cn } from "@/lib/cn";
 
 export function LiveVoicePanel() {
   const router = useRouter();
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const { draft, setReconciliation, dispatchEvent } = useTransactionDraft();
   const [calculating, setCalculating] = useState(false);
   const {
@@ -81,12 +81,7 @@ export function LiveVoicePanel() {
     }
   };
 
-  const calcSaveLabel =
-    locale === "hi"
-      ? "पक्की पर्ची बनाएं व सहेजें"
-      : locale === "mr"
-        ? "पक्की पावती बनवा व जतन करा"
-        : "Calculate & Save Receipt";
+  const calcSaveLabel = t.voice.actions.calcAndSave;
 
   const statusLabel = t.voice.states[state];
 
@@ -96,54 +91,36 @@ export function LiveVoicePanel() {
 
   const checklist = [
     {
-      label:
-        locale === "hi" ? "फसल" : locale === "mr" ? "पीक" : "Crop",
+      label: t.voice.checklistLabels.crop,
       value: draft.cropName?.value,
       confirmed: Boolean(draft.cropName?.confirmed),
     },
     {
-      label:
-        locale === "hi" ? "वजन" : locale === "mr" ? "वजन" : "Quantity",
+      label: t.voice.checklistLabels.quantity,
       value: draft.grossWeight
         ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
         : undefined,
       confirmed: Boolean(draft.grossWeight?.confirmed),
     },
     {
-      label:
-        locale === "hi" ? "भाव" : locale === "mr" ? "दर" : "Rate",
+      label: t.voice.checklistLabels.rate,
       value: draft.ratePerUnit
         ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
         : undefined,
       confirmed: Boolean(draft.ratePerUnit?.confirmed),
     },
     {
-      label:
-        locale === "hi"
-          ? "वजन कटौती"
-          : locale === "mr"
-            ? "वजन कपात"
-            : "Weight Cut",
+      label: t.voice.checklistLabels.weightCut,
       value: qtyDeduction ? `${qtyDeduction.amountOrQty} kg` : undefined,
       confirmed: Boolean(qtyDeduction?.confirmed),
     },
     {
-      label:
-        locale === "hi"
-          ? "भाड़ा / खर्च"
-          : locale === "mr"
-            ? "भाडे / खर्च"
-            : "Transport / Fee",
+      label: t.voice.checklistLabels.transportFee,
       value: moneyDeduction ? `₹${moneyDeduction.amountOrQty}` : undefined,
       confirmed: Boolean(moneyDeduction?.confirmed),
     },
     {
-      label:
-        locale === "hi"
-          ? "मिली रकम"
-          : locale === "mr"
-            ? "मिळालेली रक्कम"
-            : "Amount Paid",
+      label: t.voice.checklistLabels.amountPaid,
       value: firstPayment ? `₹${firstPayment.amount}` : undefined,
       confirmed: Boolean(firstPayment?.confirmed),
     },
@@ -255,27 +232,15 @@ export function LiveVoicePanel() {
                   </span>
                   <div>
                     <p className="text-[11px] font-semibold text-[var(--mn-primary)]">
-                      {locale === "hi"
-                        ? "समझ गया"
-                        : locale === "mr"
-                          ? "समजले"
-                          : "Understood"}
+                      {t.voice.understoodLabel}
                     </p>
                     <p className="text-xs font-bold text-[var(--mn-dark-text)]">
-                      {locale === "hi"
-                        ? "नई बिक्री का हिसाब"
-                        : locale === "mr"
-                          ? "नवीन विक्रीचा हिशोब"
-                          : "New Crop Sale Hisaab"}
+                      {t.voice.newSaleIntent}
                     </p>
                   </div>
                 </div>
                 <span className="rounded-full bg-[var(--mn-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mn-primary)] border border-[var(--mn-primary)]/20">
-                  {locale === "hi"
-                    ? "भाषा: हिंदी"
-                    : locale === "mr"
-                      ? "भाषा: मराठी"
-                      : "Lang: EN"}
+                  {t.voice.langDetectedPill}
                 </span>
               </div>
 

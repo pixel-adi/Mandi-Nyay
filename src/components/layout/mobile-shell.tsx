@@ -3,8 +3,18 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Mic, History, Settings, Globe, Calculator } from "lucide-react";
+import {
+  Home,
+  Mic,
+  History,
+  Settings,
+  Languages,
+  ChevronDown,
+  Calculator,
+  Check,
+} from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { LANGUAGE_LIST } from "@/lib/i18n/dictionaries";
 import { MicIndicator } from "./mic-indicator";
 import { QuickCalculatorSheet } from "./quick-calculator-sheet";
 import { cn } from "@/lib/cn";
@@ -25,12 +35,10 @@ export function MobileShell({
   const pathname = usePathname();
   const { t, locale, setLocale } = useLocale();
   const [calcOpen, setCalcOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
 
-  const cycleLocale = () => {
-    const order = ["hi", "mr", "en"] as const;
-    const next = order[(order.indexOf(locale) + 1) % order.length];
-    setLocale(next);
-  };
+  const activeLang =
+    LANGUAGE_LIST.find((l) => l.code === locale) ?? LANGUAGE_LIST[0];
 
   const navItems = [
     { href: "/home", label: t.nav.home, icon: Home },
@@ -44,7 +52,7 @@ export function MobileShell({
       {/* Top Bar */}
       <header
         className={cn(
-          "sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 transition-colors",
+          "sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-3 transition-colors",
           greenHeader
             ? "bg-[var(--mn-primary)] text-white"
             : "border-b border-[var(--mn-border)] bg-[var(--mn-background)]/95 backdrop-blur-xs"
@@ -81,7 +89,7 @@ export function MobileShell({
           </div>
         </Link>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="relative flex items-center gap-1.5 shrink-0">
           <MicIndicator />
           <button
             type="button"
@@ -96,20 +104,62 @@ export function MobileShell({
           >
             <Calculator className="h-4 w-4" />
           </button>
+
+          {/* 7-Language Dropdown Pill */}
           <button
             type="button"
-            onClick={cycleLocale}
+            onClick={() => setLangMenuOpen((v) => !v)}
             aria-label={t.common.changeLanguage}
+            aria-expanded={langMenuOpen}
             className={cn(
-              "inline-flex min-h-10 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
+              "inline-flex min-h-10 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold cursor-pointer",
               greenHeader
                 ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
                 : "border-[var(--mn-border)] bg-[var(--mn-surface)] text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]"
             )}
           >
-            <Globe className="h-3.5 w-3.5" />
-            <span>{locale.toUpperCase()}</span>
+            <Languages className="h-3.5 w-3.5" />
+            <span>{activeLang.native}</span>
+            <ChevronDown className="h-3 w-3 opacity-70" />
           </button>
+
+          {langMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setLangMenuOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                role="menu"
+                className="absolute right-0 top-12 z-40 w-44 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-1.5 shadow-xl text-[var(--mn-dark-text)]"
+              >
+                {LANGUAGE_LIST.map((lang) => {
+                  const active = lang.code === locale;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setLocale(lang.code);
+                        setLangMenuOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium cursor-pointer",
+                        active
+                          ? "bg-[var(--mn-soft-green)] font-bold text-[var(--mn-primary)]"
+                          : "hover:bg-[var(--mn-background)]"
+                      )}
+                    >
+                      <span>{lang.native}</span>
+                      {active && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       </header>
 

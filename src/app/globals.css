@@ -29,8 +29,8 @@
   --color-danger: var(--mn-danger);
   --color-danger-soft: var(--mn-danger-soft);
 
-  --font-sans: var(--font-plus-jakarta), var(--font-noto-devanagari), system-ui, -apple-system, sans-serif;
-  --font-devanagari: var(--font-noto-devanagari), var(--font-plus-jakarta), sans-serif;
+  --font-sans: var(--font-noto-sans), var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-noto-tamil), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
+  --font-devanagari: var(--font-noto-devanagari), var(--font-noto-sans), sans-serif;
 }
 
 html,
