@@ -5,18 +5,19 @@
  * Source: https://opensourceui.in/components/voice-assistant
  * License: MIT License (Copyright OpenSourceUI / Bidyut Kundu)
  *
- * Adapted for Mandi Nyay to be strictly driven by real Sarvam SDK session
- * states, audio levels, and explicit user-gesture microphone controls.
+ * Adapted for Mandi Nyay with state-matched Lottie animations inside a
+ * subtle neumorphic orb, driven strictly by Sarvam SDK session states.
  */
 
 import React from "react";
-import { Mic, MicOff, PhoneOff, Loader2, AlertCircle, Volume2 } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import { LottiePlayer } from "@/components/ui/lottie-player";
 import { cn } from "@/lib/cn";
 import type { VoiceSessionState } from "@/voice/types";
 
 interface VoiceAssistantProps {
   state: VoiceSessionState;
-  audioLevel: number; // 0..1 normalized real audio level
+  audioLevel: number;
   statusLabel: string;
   startLabel: string;
   stopLabel: string;
@@ -29,11 +30,17 @@ interface VoiceAssistantProps {
   className?: string;
 }
 
-const BAR_WEIGHTS = [0.45, 0.72, 1, 0.85, 0.6, 0.9, 0.5];
+const STATE_LOTTIE: Record<VoiceSessionState, string> = {
+  disconnected: "/lotties/voice-idle.json",
+  connecting: "/lotties/voice-connecting.json",
+  listening: "/lotties/voice-listening.json",
+  speaking: "/lotties/voice-speaking.json",
+  muted: "/lotties/voice-muted.json",
+  error: "/lotties/voice-reconnecting.json",
+};
 
 export function VoiceAssistant({
   state,
-  audioLevel,
   statusLabel,
   startLabel,
   stopLabel,
@@ -46,113 +53,80 @@ export function VoiceAssistant({
   className,
 }: VoiceAssistantProps) {
   const isActive =
-    state === "listening" || state === "speaking" || state === "muted" || state === "connecting";
+    state === "listening" ||
+    state === "speaking" ||
+    state === "muted" ||
+    state === "connecting";
   const isListening = state === "listening";
   const isSpeaking = state === "speaking";
   const isMuted = state === "muted";
   const isConnecting = state === "connecting";
   const isError = state === "error";
 
-  const clampedLevel = Math.max(0.08, Math.min(1, audioLevel));
-
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-4 rounded-3xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-5 shadow-xs",
+        "mn-neu-card flex flex-col items-center gap-4 rounded-3xl border border-[var(--mn-border)] p-5",
         className
       )}
     >
-      {/* Equalizer bars driven by real audioLevel when active */}
-      <div
-        className="flex h-12 items-center justify-center gap-1.5"
-        aria-hidden="true"
+      {/* Subtle Neumorphic Lottie Voice Orb */}
+      <button
+        type="button"
+        disabled={disabled || isConnecting}
+        onClick={isActive ? onStop : onStart}
+        aria-label={isActive ? stopLabel : startLabel}
+        className={cn(
+          "mn-neu-orb relative flex h-36 w-36 items-center justify-center rounded-full border-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-60",
+          isListening
+            ? "border-[var(--mn-primary)]"
+            : isSpeaking
+              ? "border-[var(--mn-warm-accent)]"
+              : isError
+                ? "border-[var(--mn-danger)]/50"
+                : "border-[var(--mn-border)]"
+        )}
       >
-        {BAR_WEIGHTS.map((weight, idx) => {
-          const activeHeight =
-            isListening || isSpeaking
-              ? Math.round(12 + clampedLevel * weight * 34)
-              : isConnecting
-                ? 14
-                : 8;
+        <LottiePlayer
+          key={STATE_LOTTIE[state]}
+          src={STATE_LOTTIE[state]}
+          className="h-28 w-28"
+        />
+      </button>
 
-          return (
-            <span
-              key={idx}
-              style={{ height: `${activeHeight}px` }}
-              className={cn(
-                "w-1.5 rounded-full transition-all duration-150",
-                isSpeaking
-                  ? "bg-[var(--mn-warm-accent)]"
-                  : isListening
-                    ? "bg-[var(--mn-primary)]"
-                    : isMuted
-                      ? "bg-[var(--mn-muted-text)]/40"
-                      : isError
-                        ? "bg-[var(--mn-danger)]/60"
-                        : "bg-[var(--mn-border)]"
-              )}
-            />
-          );
-        })}
-      </div>
-
-      {/* Primary Mic / Call Button */}
-      <div className="relative flex items-center justify-center">
-        {isListening && (
-          <span
-            className="animate-pulse-ring absolute h-20 w-20 rounded-full bg-[var(--mn-primary)]/25"
-            aria-hidden="true"
-          />
-        )}
-        {isSpeaking && (
-          <span
-            className="animate-pulse-ring absolute h-20 w-20 rounded-full bg-[var(--mn-warm-accent)]/30"
-            aria-hidden="true"
-          />
-        )}
-
-        <button
-          type="button"
-          disabled={disabled || isConnecting}
-          onClick={isActive ? onStop : onStart}
-          aria-label={isActive ? stopLabel : startLabel}
-          className={cn(
-            "relative z-10 flex h-20 w-20 items-center justify-center rounded-full shadow-md transition-transform active:scale-95 cursor-pointer disabled:opacity-60",
-            isActive
-              ? "bg-[var(--mn-danger)] text-white hover:bg-[#9c3025]"
-              : "bg-[var(--mn-primary)] text-white hover:bg-[var(--mn-primary-hover)]"
-          )}
-        >
-          {isConnecting ? (
-            <Loader2 className="h-8 w-8 animate-spin" />
-          ) : isActive ? (
-            <PhoneOff className="h-8 w-8" />
-          ) : isError ? (
-            <AlertCircle className="h-8 w-8" />
-          ) : (
-            <Mic className="h-8 w-8" />
-          )}
-        </button>
-      </div>
-
-      {/* Status text */}
+      {/* Status Dot + Explicit Text Label */}
       <div className="flex items-center gap-2 text-center">
-        {isSpeaking && <Volume2 className="h-4 w-4 shrink-0 text-[var(--mn-warm-accent)]" />}
+        <span
+          className={cn(
+            "h-2.5 w-2.5 shrink-0 rounded-full",
+            isListening
+              ? "bg-[var(--mn-primary)]"
+              : isSpeaking
+                ? "bg-[var(--mn-warm-accent)]"
+                : isError
+                  ? "bg-[var(--mn-danger)]"
+                  : "bg-[var(--mn-muted-text)]/50"
+          )}
+        />
+        {isSpeaking && (
+          <Volume2 className="h-4 w-4 shrink-0 text-[var(--mn-warm-accent)]" />
+        )}
         <p className="text-sm font-semibold text-[var(--mn-dark-text)]">
           {statusLabel}
         </p>
       </div>
 
-      {/* Secondary controls: Mute / Unmute when connected */}
+      {/* Controls */}
       <div className="flex w-full items-center justify-center gap-3">
         {!isActive ? (
           <button
             type="button"
             disabled={disabled || isConnecting}
             onClick={onStart}
-            className="min-h-11 flex-1 rounded-xl bg-[var(--mn-primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--mn-primary-hover)] transition-colors cursor-pointer disabled:opacity-50"
+            className="min-h-12 flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--mn-primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--mn-primary-hover)] transition-colors cursor-pointer disabled:opacity-50"
           >
-            {startLabel}
+            <Mic className="h-4 w-4" />
+            <span>{startLabel}</span>
           </button>
         ) : (
           <>

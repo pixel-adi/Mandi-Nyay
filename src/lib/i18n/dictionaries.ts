@@ -292,7 +292,7 @@ export const dictionaries: Record<Locale, TranslationDictionary> = {
       capturedTitle: "पकड़ी गई जानकारी (जांच के लिए तैयार)",
       sampleTitle: "बोलने के उदाहरण (1 टैप में आज़माएं):",
       samples: [
-        "मैंने 25 क्विंटल गेहूँ ₹2,400 के भाव बेचा, ₹2,000 भाड़ा लगा, ₹53,000 मिले",
+        "मैंने 25 क्विंटल गेहूँ ₹2,400 के भाव बेचा, 100 किलो कटा, ₹2,000 भाड़ा लगा, ₹53,000 मिले",
         "15 क्विंटल सोयाबीन ₹4,200 के भाव बेचा, ₹30,000 मिले",
       ],
     },
@@ -527,7 +527,7 @@ export const dictionaries: Record<Locale, TranslationDictionary> = {
       capturedTitle: "नोंदवलेली माहिती (तपासण्यासाठी तयार)",
       sampleTitle: "बोलण्याची उदाहरणे (1 टॅपमध्ये पहा):",
       samples: [
-        "मी 25 क्विंटल गहू ₹2,400 दराने विकला, ₹2,000 भाडे लागले, ₹53,000 मिळाले",
+        "मी 25 क्विंटल गहू ₹2,400 दराने विकला, 100 किलो कपाती झाली, ₹2,000 भाडे लागले, ₹53,000 मिळाले",
         "15 क्विंटल सोयाबीन ₹4,200 दराने विकले, ₹30,000 मिळाले",
       ],
     },
@@ -762,7 +762,7 @@ export const dictionaries: Record<Locale, TranslationDictionary> = {
       capturedTitle: "Captured Details (Ready to Check)",
       sampleTitle: "Try a sample phrase (1 tap):",
       samples: [
-        "I sold 25 quintals of wheat at ₹2,400 per quintal, ₹2,000 transport, received ₹53,000",
+        "I sold 25 quintals of wheat at ₹2,400 per quintal, 100 kg deducted, ₹2,000 transport, received ₹53,000",
         "Sold 15 quintals soybean at ₹4,200 per quintal, received ₹30,000",
       ],
     },

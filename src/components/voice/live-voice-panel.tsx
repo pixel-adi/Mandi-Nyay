@@ -247,41 +247,60 @@ export function LiveVoicePanel() {
           </div>
 
           {filledCount > 0 && (
-            <div className="pt-2 space-y-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={confirmAllCaptured}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)] px-3 py-1 text-xs font-semibold text-[var(--mn-primary)] cursor-pointer"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>
-                    {locale === "hi"
-                      ? "हाँ, सही है"
-                      : locale === "mr"
-                        ? "हो, बरोबर आहे"
-                        : "Yes, looks right"}
+            <div className="mt-3 space-y-2.5 rounded-2xl border-2 border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)]/50 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--mn-primary)] text-white">
+                    <Check className="h-4 w-4" />
                   </span>
-                </button>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[var(--mn-primary)]">
+                      {locale === "hi"
+                        ? "समझ गया"
+                        : locale === "mr"
+                          ? "समजले"
+                          : "Understood"}
+                    </p>
+                    <p className="text-xs font-bold text-[var(--mn-dark-text)]">
+                      {locale === "hi"
+                        ? "नई बिक्री का हिसाब"
+                        : locale === "mr"
+                          ? "नवीन विक्रीचा हिशोब"
+                          : "New Crop Sale Hisaab"}
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-[var(--mn-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mn-primary)] border border-[var(--mn-primary)]/20">
+                  {locale === "hi"
+                    ? "भाषा: हिंदी"
+                    : locale === "mr"
+                      ? "भाषा: मराठी"
+                      : "Lang: EN"}
+                </span>
               </div>
 
-              <Button
-                type="button"
-                size="lg"
-                disabled={calculating}
-                onClick={() => void handleCalculateAndSave()}
-                className="w-full"
-              >
-                <Calculator className="h-4 w-4" />
-                <span>{calculating ? "..." : calcSaveLabel}</span>
-              </Button>
-              <Link
-                href="/review"
-                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-4 py-2 text-xs font-semibold text-[var(--mn-dark-text)]"
-              >
-                <span>{t.voice.actions.reviewDraft}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  size="default"
+                  disabled={calculating}
+                  onClick={() => {
+                    confirmAllCaptured();
+                    void handleCalculateAndSave();
+                  }}
+                  className="w-full"
+                >
+                  <Calculator className="h-4 w-4" />
+                  <span>{calculating ? "..." : calcSaveLabel}</span>
+                </Button>
+                <Link
+                  href="/review"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-3 py-2 text-xs font-semibold text-[var(--mn-dark-text)]"
+                >
+                  <span>{t.voice.actions.reviewDraft}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
           )}
         </CardContent>

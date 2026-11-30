@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Decimal from "decimal.js";
-import { Trash2, Plus, Search, History as HistoryIcon } from "lucide-react";
+import { Plus, Search, History as HistoryIcon, Mic } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { Card, CardContent } from "@/components/ui/card";
@@ -251,6 +251,21 @@ export default function HistoryPage() {
           </div>
         </div>
 
+        {/* Voice Query Pill (Voice-First History Lookup) */}
+        <Link
+          href="/voice"
+          className="mn-neu-pill flex min-h-12 items-center justify-center gap-2 rounded-full border border-[var(--mn-primary)]/25 bg-[var(--mn-soft-green)] px-4 py-2.5 text-xs font-bold text-[var(--mn-primary)]"
+        >
+          <Mic className="h-4 w-4 shrink-0" />
+          <span>
+            {locale === "hi"
+              ? "पूछें: “पिछली बार गेहूँ किस भाव बिका?”"
+              : locale === "mr"
+                ? "विचारा: “मागच्या वेळी गहू कोणत्या दराने विकला?”"
+                : "Ask by voice: “What rate did I get for wheat?”"}
+          </span>
+        </Link>
+
         {/* Saved Paper Receipts */}
         {filtered.length === 0 ? (
           <Card>
@@ -286,37 +301,29 @@ export default function HistoryPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {filtered.map((item) => (
-              <div key={item.id} className="relative">
-                <PaperReceiptCard
-                  receiptId={item.id}
-                  cropName={item.cropName}
-                  createdAt={item.createdAt}
-                  weightLabel={item.weightLabel}
-                  rateLabel={item.rateLabel}
-                  breakdown={item.breakdown}
-                  onClick={() => {
-                    dispatchEvent({
-                      type: "SALE_FIELD_UPDATED",
-                      field: "cropName",
-                      value: item.cropName,
-                      source: "manual",
-                      timestamp: new Date().toISOString(),
-                    });
-                    setReconciliation(item.breakdown);
-                    router.push("/reconcile");
-                  }}
-                />
-                <button
-                  type="button"
-                  aria-label="Delete record"
-                  onClick={() => handleDelete(item.id)}
-                  className="absolute right-2 top-11 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--mn-danger)]/80 hover:bg-[var(--mn-danger-soft)] hover:text-[var(--mn-danger)] cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <PaperReceiptCard
+                key={item.id}
+                receiptId={item.id}
+                cropName={item.cropName}
+                createdAt={item.createdAt}
+                weightLabel={item.weightLabel}
+                rateLabel={item.rateLabel}
+                breakdown={item.breakdown}
+                onDelete={() => handleDelete(item.id)}
+                onClick={() => {
+                  dispatchEvent({
+                    type: "SALE_FIELD_UPDATED",
+                    field: "cropName",
+                    value: item.cropName,
+                    source: "manual",
+                    timestamp: new Date().toISOString(),
+                  });
+                  setReconciliation(item.breakdown);
+                  router.push("/reconcile");
+                }}
+              />
             ))}
           </div>
         )}

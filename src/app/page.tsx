@@ -6,6 +6,7 @@ import { Check, Mic, ShieldCheck, ArrowRight } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { Locale } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
+import { BrandSplash } from "@/components/ui/brand-splash";
 import { cn } from "@/lib/cn";
 
 const LOCALES: Locale[] = ["hi", "mr", "en"];
@@ -16,6 +17,7 @@ export default function WelcomePage() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between bg-[var(--mn-background)] px-5 py-7 text-[var(--mn-dark-text)]">
+      <BrandSplash />
       {/* Brand Header */}
       <div className="space-y-5">
         <div className="flex items-center justify-between">

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, AlertTriangle, Receipt } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Receipt, Trash2 } from "lucide-react";
 import type { ReconciliationBreakdown } from "@/finance/types";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ interface PaperReceiptCardProps {
   breakdown: ReconciliationBreakdown;
   compact?: boolean;
   onClick?: () => void;
+  onDelete?: () => void;
 }
 
 function formatINR(value: string): string {
@@ -35,6 +36,7 @@ export function PaperReceiptCard({
   breakdown,
   compact = false,
   onClick,
+  onDelete,
 }: PaperReceiptCardProps) {
   const { t } = useLocale();
   const outcomeMeta = t.reconcile.outcomes[breakdown.outcome];
@@ -51,135 +53,169 @@ export function PaperReceiptCard({
     year: "numeric",
   });
 
-  const Wrapper = onClick ? "button" : "div";
-
   return (
-    <Wrapper
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      className={cn(
-        "w-full text-left rounded-2xl border border-[#E6DFCE] bg-[#FFFDF7] shadow-xs overflow-hidden transition-shadow",
-        onClick && "cursor-pointer hover:shadow-md active:scale-[0.99]"
-      )}
-    >
-      {/* Top Perforated Header */}
-      <div className="flex items-center justify-between border-b border-dashed border-[#D6CEBA] bg-[#FAF5E8] px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Receipt className="h-4 w-4 text-[var(--mn-primary)]" />
-          <span className="font-mono text-xs font-bold tracking-wider text-[var(--mn-dark-text)]">
-            #{shortCode}
-          </span>
+    <div className="drop-shadow-[0_4px_10px_rgba(37,52,44,0.07)]">
+      <div className="overflow-hidden rounded-t-2xl border-x border-t border-[#E6DFCE] bg-[#FFFDF7]">
+        {/* Top Perforated Header (Trash button sits cleanly here, zero overlap) */}
+        <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#D6CEBA] bg-[#FAF5E8] px-4 py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Receipt className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+            <span className="font-mono text-xs font-bold tracking-wider text-[var(--mn-dark-text)]">
+              #{shortCode}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-medium text-[var(--mn-muted-text)]">
+              {formattedDate}
+            </span>
+            {onDelete && (
+              <button
+                type="button"
+                aria-label="Delete record"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--mn-danger)]/80 hover:bg-[var(--mn-danger-soft)] hover:text-[var(--mn-danger)] cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
-        <span className="text-[11px] font-medium text-[var(--mn-muted-text)]">
-          {formattedDate}
-        </span>
-      </div>
 
-      {/* Receipt Body */}
-      <div className="space-y-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-base font-bold text-[var(--mn-dark-text)]">
-              {cropName}
-            </p>
-            {(weightLabel || rateLabel) && (
-              <p className="text-xs text-[var(--mn-muted-text)]">
-                {[weightLabel, rateLabel].filter(Boolean).join(" • ")}
+        {/* Clickable Receipt Body */}
+        <div
+          role={onClick ? "button" : undefined}
+          tabIndex={onClick ? 0 : undefined}
+          onClick={onClick}
+          onKeyDown={(e) => {
+            if (onClick && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onClick();
+            }
+          }}
+          className={cn(
+            "space-y-3 p-4 text-left",
+            onClick && "cursor-pointer hover:bg-[#FCF9EF] transition-colors"
+          )}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-base font-bold text-[var(--mn-dark-text)]">
+                {cropName}
               </p>
-            )}
-          </div>
-
-          {/* Stamped Outcome Pill */}
-          <span
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
-              isGood
-                ? "border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                : isWarn
-                  ? "border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] text-[var(--mn-dark-text)]"
-                  : "border-[var(--mn-danger)]/40 bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
-            )}
-          >
-            {isGood ? (
-              <CheckCircle2 className="h-3 w-3" />
-            ) : (
-              <AlertTriangle className="h-3 w-3" />
-            )}
-            <span>{outcomeMeta.title}</span>
-          </span>
-        </div>
-
-        {!compact && (
-          <div className="space-y-1.5 border-y border-dashed border-[#D6CEBA] py-2.5 text-xs">
-            <div className="flex justify-between">
-              <span className="text-[var(--mn-muted-text)]">
-                {t.reconcile.grossAmount}
-              </span>
-              <span className="font-semibold">
-                {formatINR(breakdown.grossAmount)}
-              </span>
+              {(weightLabel || rateLabel) && (
+                <p className="text-xs text-[var(--mn-muted-text)]">
+                  {[weightLabel, rateLabel].filter(Boolean).join(" • ")}
+                </p>
+              )}
             </div>
-            {Number(breakdown.quantityDeductionAmount) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-[var(--mn-muted-text)]">
-                  {t.reconcile.quantityDeduction}
-                </span>
-                <span className="text-[var(--mn-danger)]">
-                  - {formatINR(breakdown.quantityDeductionAmount)}
-                </span>
-              </div>
-            )}
-            {Number(breakdown.monetaryDeductionAmount) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-[var(--mn-muted-text)]">
-                  {t.reconcile.monetaryDeduction}
-                </span>
-                <span className="text-[var(--mn-danger)]">
-                  - {formatINR(breakdown.monetaryDeductionAmount)}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
 
-        {/* Totals Row */}
-        <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs">
-          <div>
-            <p className="text-[11px] text-[var(--mn-muted-text)]">
-              {t.history.expected}
-            </p>
-            <p className="font-bold text-[var(--mn-primary)]">
-              {formatINR(breakdown.expectedPayment)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-[var(--mn-muted-text)]">
-              {t.history.received}
-            </p>
-            <p className="font-bold text-[var(--mn-dark-text)]">
-              {formatINR(breakdown.totalReceived)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[11px] text-[var(--mn-muted-text)]">
-              {t.history.diff}
-            </p>
-            <p
+            {/* Stamped Outcome Pill */}
+            <span
               className={cn(
-                "font-bold",
-                Number(breakdown.difference) > 0
-                  ? "text-[var(--mn-danger)]"
-                  : "text-[var(--mn-primary)]"
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                isGood
+                  ? "border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                  : isWarn
+                    ? "border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] text-[var(--mn-dark-text)]"
+                    : "border-[var(--mn-danger)]/40 bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
               )}
             >
-              {formatINR(String(Math.abs(Number(breakdown.difference))))}
-            </p>
+              {isGood ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : (
+                <AlertTriangle className="h-3 w-3" />
+              )}
+              <span>{outcomeMeta.title}</span>
+            </span>
+          </div>
+
+          {!compact && (
+            <div className="space-y-1.5 border-y border-dashed border-[#D6CEBA] py-2.5 text-xs tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[var(--mn-muted-text)]">
+                  {t.reconcile.grossAmount}
+                </span>
+                <span className="font-semibold">
+                  {formatINR(breakdown.grossAmount)}
+                </span>
+              </div>
+              {Number(breakdown.quantityDeductionAmount) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--mn-muted-text)]">
+                    {t.reconcile.quantityDeduction}
+                  </span>
+                  <span className="text-[var(--mn-danger)]">
+                    - {formatINR(breakdown.quantityDeductionAmount)}
+                  </span>
+                </div>
+              )}
+              {Number(breakdown.monetaryDeductionAmount) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--mn-muted-text)]">
+                    {t.reconcile.monetaryDeduction}
+                  </span>
+                  <span className="text-[var(--mn-danger)]">
+                    - {formatINR(breakdown.monetaryDeductionAmount)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Totals Row */}
+          <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs tabular-nums">
+            <div>
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {t.history.expected}
+              </p>
+              <p className="font-bold text-[var(--mn-primary)]">
+                {formatINR(breakdown.expectedPayment)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {t.history.received}
+              </p>
+              <p className="font-bold text-[var(--mn-dark-text)]">
+                {formatINR(breakdown.totalReceived)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-[var(--mn-muted-text)]">
+                {t.history.diff}
+              </p>
+              <p
+                className={cn(
+                  "font-bold",
+                  Number(breakdown.difference) > 0
+                    ? "text-[var(--mn-danger)]"
+                    : "text-[var(--mn-primary)]"
+                )}
+              >
+                {formatINR(String(Math.abs(Number(breakdown.difference))))}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Perforated Strip */}
-      <div className="h-2 border-t border-dashed border-[#D6CEBA] bg-[#FAF5E8]" />
-    </Wrapper>
+      {/* Realistic Torn-Paper Jagged Bottom Edge */}
+      <svg
+        viewBox="0 0 360 12"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="block h-3 w-full"
+      >
+        <path
+          d="M0,0 L360,0 L360,2 L350,11 L340,2 L330,11 L320,2 L310,11 L300,2 L290,11 L280,2 L270,11 L260,2 L250,11 L240,2 L230,11 L220,2 L210,11 L200,2 L190,11 L180,2 L170,11 L160,2 L150,11 L140,2 L130,11 L120,2 L110,11 L100,2 L90,11 L80,2 L70,11 L60,2 L50,11 L40,2 L30,11 L20,2 L10,11 L0,2 Z"
+          fill="#FFFDF7"
+          stroke="#E6DFCE"
+          strokeWidth="1"
+        />
+      </svg>
+    </div>
   );
 }

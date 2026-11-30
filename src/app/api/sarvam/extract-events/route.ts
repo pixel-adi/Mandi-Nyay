@@ -116,7 +116,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 4. Transport deduction detection
+    // 4. Quantity deduction detection (e.g. "100 kg deducted", "100 किलो कटा", "100 किलो कड़ता")
+    const qtyDedMatch = transcript.match(
+      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(kg|kilo|kilograms?|किलो)\s*(?:deducted|cut|kadta|कटा|कड़ता|वजा)/i
+    );
+    if (qtyDedMatch) {
+      events.push({
+        type: "SALE_DEDUCTION_ADDED",
+        deduction: {
+          id: `ded_qty_${Date.now()}`,
+          label: "Kadta / Weight Cut",
+          kind: "quantity",
+          amountOrQty: cleanNumber(qtyDedMatch[1]),
+          unit: "kg",
+          confirmed: false,
+        },
+        timestamp: now,
+      });
+    }
+
+    // 5. Transport deduction detection
     const transportMatch = transcript.match(
       /(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:transport|bhada|भाड़ा|भाडे)/i
     );

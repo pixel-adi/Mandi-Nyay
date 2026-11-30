@@ -14,7 +14,13 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page.goto("/");
     await assertNoHorizontalOverflow(page);
 
-    await expect(page.getByText("मंडी न्याय")).toBeVisible();
+    // Dismiss splash if visible
+    const skipBtn = page.getByRole("button", { name: "Skip" });
+    if (await skipBtn.isVisible().catch(() => false)) {
+      await skipBtn.click();
+    }
+
+    await expect(page.locator("h1")).toContainText("मंडी न्याय");
 
     // Switch to Marathi
     await page.getByRole("button", { name: /मराठी/i }).click();
@@ -42,7 +48,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page.getByRole("button", { name: "Close calculator" }).click();
 
     // Navigate to Live Voice and test one-tap sample phrase + 1-tap Calculate & Save
-    await page.getByRole("link", { name: /Start Voice Hisaab/i }).click();
+    await page.getByRole("link", { name: /Start Voice Hisaab/i }).first().click();
     await expect(page).toHaveURL(/\/voice$/);
     await assertNoHorizontalOverflow(page);
     await expect(

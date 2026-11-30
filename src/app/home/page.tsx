@@ -3,16 +3,9 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Mic,
-  Camera,
-  ArrowRight,
-  AlertTriangle,
-  Clock,
-  Scale,
-  FileWarning,
-} from "lucide-react";
+import { Mic, ArrowRight } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
+import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useLocalSales } from "@/db/use-local-sales";
@@ -20,138 +13,214 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 
 export default function FarmerHomePage() {
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const savedSales = useLocalSales();
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
   const recentTwo = savedSales.slice(0, 2);
 
-  const mandiCases = [
+  const justSpeakTitle =
+    locale === "hi"
+      ? "बस बोलिए"
+      : locale === "mr"
+        ? "फक्त बोला"
+        : "Just Speak";
+
+  const justSpeakSub =
+    locale === "hi"
+      ? "कुछ चुनना नहीं है — साथी खुद समझ जाएगा"
+      : locale === "mr"
+        ? "काही निवडायची गरज नाही — सहाय्यक स्वतः समजेल"
+        : "No forms needed — just tell us about your crop sale";
+
+  const intentPills = [
     {
-      href: "/review?preset=wheat-shortfall",
-      title: t.home.caseShortfallTitle,
-      desc: t.home.caseShortfallDesc,
-      icon: AlertTriangle,
-      tone: "bg-[var(--mn-warm-accent-soft)] text-[var(--mn-dark-text)]",
+      href: "/voice",
+      dot: "bg-[#245C43]",
+      label:
+        locale === "hi" ? "नई बिक्री" : locale === "mr" ? "नवीन विक्री" : "New Sale",
     },
     {
-      href: "/review?preset=soybean-partial",
-      title: t.home.casePartialTitle,
-      desc: t.home.casePartialDesc,
-      icon: Clock,
-      tone: "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]",
-    },
-    {
-      href: "/review?preset=onion-netweight",
-      title: t.home.caseNetWeightTitle,
-      desc: t.home.caseNetWeightDesc,
-      icon: Scale,
-      tone: "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]",
+      href: "/history",
+      dot: "bg-[#6B4E9B]",
+      label:
+        locale === "hi"
+          ? "पुराना हिसाब"
+          : locale === "mr"
+            ? "जुना हिशोब"
+            : "Past Records",
     },
     {
       href: "/receipt",
-      title: t.home.caseReceiptTitle,
-      desc: t.home.caseReceiptDesc,
-      icon: FileWarning,
-      tone: "bg-[var(--mn-warm-accent-soft)] text-[var(--mn-dark-text)]",
+      dot: "bg-[#1F5F8B]",
+      label:
+        locale === "hi"
+          ? "पर्ची जाँच"
+          : locale === "mr"
+            ? "पावती तपासणी"
+            : "Check Receipt",
+    },
+    {
+      href: "/review?preset=soybean-partial",
+      dot: "bg-[#B7791F]",
+      label:
+        locale === "hi"
+          ? "बाकी पैसा"
+          : locale === "mr"
+            ? "बाकी पैसे"
+            : "Pending Due",
+    },
+  ];
+
+  const promptCards = [
+    {
+      href: "/review?preset=wheat-shortfall",
+      badge:
+        locale === "hi" ? "नई बिक्री" : locale === "mr" ? "नवीन विक्री" : "New Sale",
+      badgeStyle: "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]",
+      quote:
+        locale === "hi"
+          ? "“मैंने 25 क्विंटल गेहूँ 2400 के भाव बेचा”"
+          : locale === "mr"
+            ? "“मी 25 क्विंटल गहू 2400 दराने विकला”"
+            : "“Sold 25 qtl wheat at ₹2,400/qtl”",
+    },
+    {
+      href: "/review?preset=wheat-shortfall",
+      badge:
+        locale === "hi"
+          ? "अंतर समझें"
+          : locale === "mr"
+            ? "फरक समजून घ्या"
+            : "Spot Shortfall",
+      badgeStyle: "bg-[var(--mn-warm-accent-soft)] text-[#6E470C]",
+      quote:
+        locale === "hi"
+          ? "“मुझे ₹53,000 ही क्यों मिले?”"
+          : locale === "mr"
+            ? "“मला ₹53,000 च का मिळाले?”"
+            : "“Why did I only get ₹53,000?”",
+    },
+    {
+      href: "/receipt",
+      badge:
+        locale === "hi"
+          ? "पर्ची मिलाएं"
+          : locale === "mr"
+            ? "पावती जुळवा"
+            : "Receipt Check",
+      badgeStyle: "bg-[#E3EEF6] text-[#1F5F8B]",
+      quote:
+        locale === "hi"
+          ? "“मंडी की पर्ची फोटो से जांचें”"
+          : locale === "mr"
+            ? "“मंडी पावती फोटोने तपासा”"
+            : "“Compare paper parchi by photo”",
     },
   ];
 
   return (
-    <MobileShell greenHeader>
-      {/* Curved Deep Green Header Band */}
-      <div className="rounded-b-[28px] bg-[var(--mn-primary)] px-5 pt-2 pb-12 text-white">
-        <h1 className="text-2xl font-bold leading-snug">{t.home.greeting}</h1>
-        <p className="mt-0.5 text-sm text-white/85">{t.home.subtitle}</p>
-      </div>
+    <MobileShell>
+      <div className="space-y-6">
+        {/* Voice-First Hero with Subtle Neumorphic Lottie Orb */}
+        <section className="flex flex-col items-center pt-2 text-center">
+          <p className="text-xs font-medium text-[var(--mn-muted-text)]">
+            {t.home.greeting}
+          </p>
 
-      {/* Overlapping Content Canvas */}
-      <div className="-mt-8 space-y-6 px-4">
-        {/* Overlapping Floating Voice CTA Card */}
-        <Link
-          href="/voice"
-          className="block rounded-3xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-5 shadow-md transition-transform active:scale-[0.99]"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-primary)] text-white shadow-xs">
-                <Mic className="h-7 w-7" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-bold leading-snug text-[var(--mn-dark-text)]">
-                  {t.home.startVoiceCta}
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[var(--mn-muted-text)]">
-                  {t.home.startVoiceDesc}
-                </p>
-              </div>
-            </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
-              <ArrowRight className="h-4 w-4" />
-            </span>
-          </div>
-        </Link>
+          <Link
+            href="/voice"
+            aria-label={t.home.startVoiceCta}
+            className="mn-neu-orb mt-4 flex h-36 w-36 items-center justify-center rounded-full border border-white/80 transition-transform active:scale-95"
+          >
+            <LottiePlayer
+              src="/lotties/voice-idle.json"
+              className="h-28 w-28"
+            />
+          </Link>
 
-        {/* Secondary Receipt Action Card */}
-        <Link
-          href="/receipt"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-4 shadow-2xs transition-colors hover:bg-[var(--mn-soft-green)]/30"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-warm-accent-soft)] text-[var(--mn-dark-text)]">
-              <Camera className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-[var(--mn-dark-text)]">
-                {t.home.uploadReceiptCta}
-              </p>
-              <p className="text-xs text-[var(--mn-muted-text)]">
-                {t.home.uploadReceiptDesc}
-              </p>
-            </div>
-          </div>
-          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--mn-muted-text)]" />
-        </Link>
+          <h1 className="mt-5 text-2xl font-bold text-[var(--mn-dark-text)]">
+            {justSpeakTitle}
+          </h1>
+          <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--mn-muted-text)]">
+            {justSpeakSub}
+          </p>
 
-        {/* 2x2 Visual Card Grid (Replacing Lists) */}
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-sm font-bold text-[var(--mn-dark-text)]">
-              {t.home.casesTitle}
-            </h3>
-            <p className="text-xs text-[var(--mn-muted-text)]">
-              {t.home.casesSubtitle}
-            </p>
+          {/* 4 Intent Pills */}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {intentPills.map((pill) => (
+              <Link
+                key={pill.label}
+                href={pill.href}
+                className="mn-neu-pill inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--mn-border)]/70 px-3.5 py-1 text-xs font-semibold text-[var(--mn-dark-text)] transition-colors hover:bg-[var(--mn-soft-green)]/40"
+              >
+                <span className={`h-2 w-2 rounded-full ${pill.dot}`} />
+                <span>{pill.label}</span>
+              </Link>
+            ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            {mandiCases.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex flex-col justify-between gap-3 rounded-3xl border border-[var(--mn-border)] bg-[var(--mn-surface)] p-4 shadow-2xs transition-colors hover:bg-[var(--mn-soft-green)]/25"
-                >
+
+          {/* Primary Voice CTA */}
+          <Link
+            href="/voice"
+            className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
+          >
+            <Mic className="h-5 w-5" />
+            <span>{t.home.startVoiceCta}</span>
+          </Link>
+        </section>
+
+        {/* Horizontal "Try Saying" Prompt Cards */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[var(--mn-dark-text)]">
+              {locale === "hi"
+                ? "ऐसे बोलकर देखें"
+                : locale === "mr"
+                  ? "असे बोलून पहा"
+                  : "Try saying"}
+            </h2>
+            <Link
+              href="/voice"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mn-primary)]"
+            >
+              <span>
+                {locale === "hi"
+                  ? "बोलें"
+                  : locale === "mr"
+                    ? "बोला"
+                    : "Speak"}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {promptCards.map((card, i) => (
+              <Link
+                key={i}
+                href={card.href}
+                className="mn-neu-card flex min-w-[215px] max-w-[215px] flex-col justify-between gap-3 rounded-2xl border border-[var(--mn-border)]/80 p-3.5 transition-transform active:scale-[0.98]"
+              >
+                <div className="flex items-center justify-between">
                   <span
-                    className={`flex h-10 w-10 items-center justify-center rounded-2xl ${item.tone}`}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${card.badgeStyle}`}
                   >
-                    <Icon className="h-5 w-5" />
+                    {card.badge}
                   </span>
-                  <div>
-                    <p className="text-xs font-bold leading-snug text-[var(--mn-dark-text)]">
-                      {item.title}
-                    </p>
-                    <p className="mt-1 text-[11px] leading-snug text-[var(--mn-muted-text)]">
-                      {item.desc}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
+                    <Mic className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <p className="text-xs font-semibold leading-relaxed text-[var(--mn-dark-text)]">
+                  {card.quote}
+                </p>
+              </Link>
+            ))}
           </div>
         </section>
 
-        {/* Recent Paper Receipts */}
-        <section className="space-y-3">
+        {/* Recent Torn-Paper Receipts */}
+        <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[var(--mn-dark-text)]">
               {t.home.recentTitle}
@@ -167,7 +236,7 @@ export default function FarmerHomePage() {
           </div>
 
           {recentTwo.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-[var(--mn-border)] bg-[var(--mn-surface)]/80 p-5 text-center text-xs text-[var(--mn-muted-text)]">
+            <div className="rounded-2xl border border-dashed border-[var(--mn-border)] bg-[var(--mn-surface)]/80 p-4 text-center text-xs text-[var(--mn-muted-text)]">
               {t.home.recentEmpty}
             </div>
           ) : (

@@ -371,7 +371,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
       <button
         type="button"
         onClick={handleListenSummary}
-        className="flex w-full items-center gap-3.5 rounded-2xl bg-[var(--mn-soft-green)] p-4 text-left transition-colors hover:bg-[#dcead9] cursor-pointer"
+        className="mn-neu-card flex w-full items-center gap-3.5 rounded-2xl border border-[var(--mn-primary)]/25 bg-[var(--mn-soft-green)] p-4 text-left transition-colors hover:bg-[#dcead9] cursor-pointer"
       >
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mn-primary)] text-white">
           {speaking ? (
@@ -393,6 +393,21 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
           </p>
         </div>
       </button>
+
+      {/* Voice Correction Prompt (Voice First, Manual Secondary) */}
+      <Link
+        href="/voice"
+        className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-surface)] px-4 py-3 text-xs text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]/30"
+      >
+        <span>
+          {locale === "hi"
+            ? "कुछ गलत है? बोलकर बदलें — जैसे “भाव 2200 था”"
+            : locale === "mr"
+              ? "काही चूक आहे? बोलून बदला — उदा. “दर 2200 होता”"
+              : "Something off? Tap to speak a correction instead of typing"}
+        </span>
+        <Mic className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+      </Link>
 
       {/* Explicit Demo Preset Loader */}
       <button
