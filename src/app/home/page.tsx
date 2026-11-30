@@ -203,66 +203,86 @@ export default function FarmerHomePage() {
           </div>
         </section>
 
-        {/* Compact Location-Aware Mandi Rate Strip */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <MapPin className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
-              <h3 className="truncate text-sm font-bold text-[var(--mn-dark-text)]">
-                {rCopy.homeStripTitle} • {ratesData.mandi.name}
-              </h3>
+          {/* Prominent Pastel Mandi Rates Highlight */}
+          <div className="mn-tint-green rounded-3xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--mn-primary)] shadow-xs">
+                  <MapPin className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-bold text-[var(--mn-dark-text)]">
+                    {rCopy.homeStripTitle}
+                  </h3>
+                  <p className="truncate text-[11px] font-medium text-[var(--mn-primary)]">
+                    {ratesData.mandi.name}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/rates"
+                className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[var(--mn-primary)] shadow-xs transition-colors hover:bg-[var(--mn-primary)] hover:text-white"
+              >
+                {rCopy.viewAllRates}
+              </Link>
             </div>
-            <Link
-              href="/rates"
-              className="shrink-0 text-xs font-semibold text-[var(--mn-primary)] hover:underline"
-            >
-              {rCopy.viewAllRates}
-            </Link>
-          </div>
 
-          <div
-            className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-          >
-            {ratesData.rates.slice(0, 4).map((rate) => {
-              const up = rate.trendDelta >= 0;
-              return (
-                <Link
-                  key={rate.commodity}
-                  href={`/review?crop=${encodeURIComponent(
-                    rate.displayName
-                  )}&rate=${rate.modalPrice}`}
-                  className="mn-neu-card flex min-w-[148px] shrink-0 flex-col gap-1.5 rounded-2xl border border-[var(--mn-border)]/70 p-3.5 transition-transform active:scale-[0.98]"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-bold text-[var(--mn-dark-text)]">
-                      {rate.commodity}
-                    </span>
-                    {rate.trendDelta !== 0 && (
+            <div
+              className="no-scrollbar flex gap-2.5 overflow-x-auto pb-0.5"
+              style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+            >
+              {ratesData.rates.slice(0, 4).map((rate) => {
+                const up = rate.trendDelta >= 0;
+                const aboveMsp =
+                  rate.mspFloor !== undefined && rate.modalPrice >= rate.mspFloor;
+                return (
+                  <Link
+                    key={rate.commodity}
+                    href={`/review?crop=${encodeURIComponent(
+                      rate.displayName
+                    )}&rate=${rate.modalPrice}`}
+                    className="flex min-w-[145px] shrink-0 flex-col gap-1 rounded-2xl bg-white/95 p-3 shadow-xs transition-transform active:scale-[0.98]"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-xs font-bold text-[var(--mn-dark-text)]">
+                        {rate.commodity}
+                      </span>
+                      {rate.trendDelta !== 0 && (
+                        <span
+                          className={`inline-flex items-center text-[10px] font-bold ${
+                            up ? "text-[#1E4D36]" : "text-[#B83A2D]"
+                          }`}
+                        >
+                          {up ? (
+                            <TrendingUp className="h-3 w-3" />
+                          ) : (
+                            <TrendingDown className="h-3 w-3" />
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-base font-extrabold tabular-nums text-[var(--mn-primary)]">
+                      ₹{rate.modalPrice.toLocaleString("en-IN")}
+                      <span className="text-[10px] font-medium text-[var(--mn-muted-text)]">
+                        /q
+                      </span>
+                    </p>
+                    {rate.mspFloor ? (
                       <span
-                        className={`inline-flex items-center text-[10px] font-bold ${
-                          up ? "text-[var(--mn-primary)]" : "text-[var(--mn-danger)]"
+                        className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          aboveMsp
+                            ? "bg-[#E7F4E4] text-[#1E4D36]"
+                            : "bg-[#FEF5DC] text-[#7A5110]"
                         }`}
                       >
-                        {up ? (
-                          <TrendingUp className="h-3 w-3" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3" />
-                        )}
+                        MSP ₹{rate.mspFloor.toLocaleString("en-IN")}
                       </span>
-                    )}
-                  </div>
-                  <p className="text-base font-bold tabular-nums text-[var(--mn-primary)]">
-                    ₹{rate.modalPrice.toLocaleString("en-IN")}
-                    <span className="text-[10px] font-medium text-[var(--mn-muted-text)]">
-                      /q
-                    </span>
-                  </p>
-                </Link>
-              );
-            })}
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        </section>
 
         {/* Recent Torn-Paper Receipts */}
         <section className="space-y-2.5">

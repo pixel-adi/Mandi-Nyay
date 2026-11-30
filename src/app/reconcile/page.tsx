@@ -27,6 +27,7 @@ import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
   getDefaultMandiForLocale,
+  getRateHealthTier,
   matchBenchmarkRateForCrop,
 } from "@/lib/rates/mandi-rates";
 import { saveLocalSale } from "@/db/local-history";
@@ -249,27 +250,44 @@ export default function ReconcileResultsPage() {
           const showRateCard = Boolean(bench && userRate > 0);
           if (!showCutWarn && !showRateCard) return null;
 
-          const belowModal = bench ? userRate < bench.modalPrice : false;
+          const rateHealth = bench
+            ? getRateHealthTier(userRate, bench.modalPrice, bench.mspFloor)
+            : null;
           return (
-            <Card className="border-[var(--mn-border)]">
+            <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">
                   {rCopy.rateFairnessTitle}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-xs">
-                {showRateCard && bench && (
+              <CardContent className="space-y-2.5 text-xs">
+                {showRateCard && bench && rateHealth && (
                   <div
                     className={cn(
-                      "rounded-xl p-3 font-medium",
-                      belowModal
-                        ? "bg-[var(--mn-warm-accent-soft)] text-[#6E470C]"
-                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                      "rounded-2xl p-3.5 font-medium",
+                      rateHealth.bgClass,
+                      rateHealth.textClass
                     )}
                   >
-                    <p className="font-bold">
-                      {belowModal ? rCopy.belowMandiWarn : rCopy.aboveMandiGood}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold">
+                        {rateHealth.tier === "good"
+                          ? rCopy.aboveMandiGood
+                          : rCopy.belowMandiWarn}
+                      </p>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                          rateHealth.pillClass
+                        )}
+                      >
+                        {rateHealth.tier === "good"
+                          ? "Good"
+                          : rateHealth.tier === "okayish"
+                            ? "Okayish"
+                            : "Low"}
+                      </span>
+                    </div>
                     <p className="mt-1 tabular-nums">
                       ₹{userRate.toLocaleString("en-IN")} vs {defaultMandi.name}{" "}
                       (₹{bench.modalPrice.toLocaleString("en-IN")}/{bench.unit})

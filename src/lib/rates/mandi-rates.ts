@@ -509,3 +509,41 @@ export function matchBenchmarkRateForCrop(
   }
   return undefined;
 }
+
+export type RateHealthTier = "good" | "okayish" | "low";
+
+export function getRateHealthTier(
+  userRate: number,
+  modalPrice: number,
+  mspFloor?: number
+): {
+  tier: RateHealthTier;
+  bgClass: string;
+  textClass: string;
+  pillClass: string;
+} {
+  if (userRate >= modalPrice) {
+    return {
+      tier: "good",
+      bgClass: "bg-[#E7F4E4]",
+      textClass: "text-[#1E4D36]",
+      pillClass: "bg-[#CFE9C9] text-[#1E4D36]",
+    };
+  }
+  const withinFivePct = userRate >= modalPrice * 0.95;
+  const aboveMsp = mspFloor !== undefined && mspFloor > 0 && userRate >= mspFloor;
+  if (withinFivePct || aboveMsp) {
+    return {
+      tier: "okayish",
+      bgClass: "bg-[#FEF5DC]",
+      textClass: "text-[#7A5110]",
+      pillClass: "bg-[#F9E3A6] text-[#6E470C]",
+    };
+  }
+  return {
+    tier: "low",
+    bgClass: "bg-[#FCECE9]",
+    textClass: "text-[#9C2F24]",
+    pillClass: "bg-[#F7D2CC] text-[#9C2F24]",
+  };
+}

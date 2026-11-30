@@ -12,9 +12,11 @@ import {
   ChevronDown,
   Calculator,
   Check,
+  TrendingUp,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { LANGUAGE_LIST } from "@/lib/i18n/dictionaries";
+import { LottiePlayer } from "@/components/ui/lottie-player";
 import { MicIndicator } from "./mic-indicator";
 import { QuickCalculatorSheet } from "./quick-calculator-sheet";
 import { cn } from "@/lib/cn";
@@ -41,33 +43,38 @@ export function MobileShell({
     LANGUAGE_LIST.find((l) => l.code === locale) ?? LANGUAGE_LIST[0];
 
   const navItems = [
-    { href: "/home", label: t.nav.home, icon: Home },
-    { href: "/voice", label: t.nav.voice, icon: Mic },
-    { href: "/history", label: t.nav.history, icon: History },
-    { href: "/profile", label: t.nav.profile, icon: Settings },
+    { href: "/home", label: t.nav.home, icon: Home, isCenterMic: false },
+    { href: "/rates", label: locale === "hi" ? "भाव" : "Rates", icon: TrendingUp, isCenterMic: false },
+    { href: "/voice", label: t.nav.voice, icon: Mic, isCenterMic: true },
+    { href: "/history", label: t.nav.history, icon: History, isCenterMic: false },
+    { href: "/profile", label: t.nav.profile, icon: Settings, isCenterMic: false },
   ];
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-[var(--mn-background)] text-[var(--mn-dark-text)]">
+    <div className="mx-auto flex min-h-full w-full flex-col bg-[var(--mn-background)] text-[var(--mn-dark-text)]">
       {/* Top Bar */}
       <header
         className={cn(
-          "fixed top-0 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 items-center justify-between gap-2 px-5 py-3.5 transition-colors",
+          "sticky top-0 z-30 flex w-full items-center justify-between gap-2 px-5 py-3.5 transition-colors",
           greenHeader
             ? "bg-[var(--mn-primary)] text-white"
-            : "border-b border-[var(--mn-border)]/80 bg-[var(--mn-background)]/95 backdrop-blur-sm"
+            : "border-b border-black/[0.05] bg-[var(--mn-background)]/95 backdrop-blur-md"
         )}
       >
         <Link href="/home" className="flex items-center gap-2.5 min-w-0">
           <span
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl overflow-hidden",
               greenHeader
-                ? "bg-white/15 text-white"
-                : "bg-[var(--mn-primary)] text-white"
+                ? "bg-white/95 shadow-xs"
+                : "bg-[var(--mn-soft-green)]/90 shadow-xs"
             )}
           >
-            म
+            <LottiePlayer
+              src="/lotties/voice-idle.json"
+              loop={false}
+              className="h-9 w-9"
+            />
           </span>
           <div className="min-w-0">
             <p
@@ -164,32 +171,50 @@ export function MobileShell({
       </header>
 
       {/* Main Content */}
-      <main className={cn("flex-1 pt-[74px]", !hideNav && "pb-32")}>
-        {greenHeader ? children : <div className="px-5 py-6">{children}</div>}
+      <main className={cn("flex-1", !hideNav && "pb-6")}>
+        {greenHeader ? children : <div className="px-5 py-5">{children}</div>}
       </main>
 
-      {/* Floating Pill Bottom Navigation */}
+      {/* Floating Pill 5-Slot Bottom Navigation */}
       {!hideNav && (
         <nav
           aria-label="Primary"
-          className="fixed bottom-3 left-1/2 z-20 w-[calc(100%-24px)] max-w-[424px] -translate-x-1/2 rounded-3xl border border-[var(--mn-border)] bg-[var(--mn-surface)]/95 p-1.5 shadow-lg backdrop-blur-sm"
+          className="sticky bottom-3 z-20 mx-3 mb-3 mt-auto rounded-3xl border border-black/[0.05] bg-[var(--mn-surface)]/95 p-1.5 shadow-[0_10px_30px_rgba(33,48,39,0.10)] backdrop-blur-md"
         >
-          <ul className="grid grid-cols-4 gap-1">
+          <ul className="grid grid-cols-5 items-center gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
+              if (item.isCenterMic) {
+                return (
+                  <li key={item.href} className="flex justify-center">
+                    <Link
+                      href={item.href}
+                      aria-label={item.label}
+                      className={cn(
+                        "flex h-12 w-12 -mt-2 items-center justify-center rounded-full shadow-md transition-transform active:scale-95",
+                        active
+                          ? "bg-[var(--mn-primary)] text-white ring-4 ring-[var(--mn-soft-green)]"
+                          : "bg-[#65B741] text-white hover:bg-[var(--mn-primary)]"
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </Link>
+                  </li>
+                );
+              }
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-medium transition-colors",
+                      "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1.5 text-[11px] font-medium transition-colors",
                       active
-                        ? "bg-[var(--mn-primary)] font-semibold text-white shadow-xs"
-                        : "text-[var(--mn-muted-text)] hover:bg-[var(--mn-soft-green)]/50"
+                        ? "bg-[var(--mn-soft-green)] font-bold text-[var(--mn-primary)]"
+                        : "text-[var(--mn-muted-text)] hover:bg-[var(--mn-soft-green)]/40"
                     )}
                   >
-                    <Icon className="h-4.5 w-4.5" />
+                    <Icon className="h-4 w-4" />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 </li>
