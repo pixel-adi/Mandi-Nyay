@@ -42,15 +42,17 @@ function compute(aStr: string, bStr: string, op: Op): string {
 }
 
 export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<string | null>(null);
   const [op, setOp] = useState<Op>(null);
   const [freshInput, setFreshInput] = useState(true);
+  const [unitLabel, setUnitLabel] = useState<string>("Quintal");
 
   if (!open) return null;
 
   const title = t.calculator.title;
+  const isSouth = locale === "kn" || locale === "ta" || locale === "ml";
 
   const pressDigit = (d: string) => {
     if (freshInput) {
@@ -88,6 +90,7 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
     setPrevValue(null);
     setOp(null);
     setFreshInput(true);
+    setUnitLabel("Quintal");
   };
 
   const pressBackspace = () => {
@@ -95,11 +98,39 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
     setDisplay(display.length > 1 ? display.slice(0, -1) : "0");
   };
 
-  const applyFactor = (factor: string, mode: "mul" | "div") => {
+  const applyFactor = (
+    factor: string,
+    mode: "mul" | "div",
+    nextUnit: string
+  ) => {
     const result = compute(display, factor, mode === "mul" ? "×" : "÷");
     setDisplay(result);
+    setUnitLabel(nextUnit);
     setFreshInput(true);
   };
+
+  const numVal = Number(display);
+  const kgEquivalent =
+    unitLabel === "kg"
+      ? numVal
+      : unitLabel === "Quintal"
+        ? numVal * 100
+        : unitLabel.includes("40kg")
+          ? numVal * 40
+          : unitLabel.includes("50kg")
+            ? numVal * 50
+            : unitLabel.includes("75kg")
+              ? numVal * 75
+              : 0;
+
+  const conversionSummary =
+    Number.isFinite(numVal) && numVal > 0
+      ? unitLabel === "₹/kg"
+        ? `₹${(numVal * 100).toLocaleString("en-IN")}/q • ₹${(numVal * 40).toLocaleString("en-IN")}/मन`
+        : kgEquivalent > 0
+          ? `${kgEquivalent.toLocaleString("en-IN")} kg • ${(kgEquivalent / 100).toFixed(2).replace(/\.00$/, "")} q • ${(kgEquivalent / 40).toFixed(1).replace(/\.0$/, "")} मन`
+          : ""
+      : "";
 
   const keys = [
     ["7", "8", "9", "÷"],
@@ -117,7 +148,7 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl border-t border-[var(--mn-border)] bg-[var(--mn-surface)] p-5 pb-7 shadow-xl"
+        className="w-full max-w-[412px] rounded-t-3xl bg-[var(--mn-surface)] p-5 pb-7 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -139,25 +170,35 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
           </button>
         </div>
 
-        {/* Display */}
-        <div className="mb-3 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-4 py-3 text-right">
+        {/* Display with In-Display Unit Badge & Live Regional Equivalents */}
+        <div className="mb-3 rounded-2xl bg-[var(--mn-background)] px-4 py-3 text-right">
           <p className="min-h-4 text-xs text-[var(--mn-muted-text)]">
             {prevValue !== null && op ? `${prevValue} ${op}` : ""}
           </p>
-          <p
-            data-testid="calc-display"
-            className="truncate text-2xl font-bold tracking-tight text-[var(--mn-dark-text)]"
-          >
-            {display}
-          </p>
+          <div className="flex items-baseline justify-end gap-2">
+            <p
+              data-testid="calc-display"
+              className="truncate text-2xl font-bold tracking-tight tabular-nums text-[var(--mn-dark-text)]"
+            >
+              {display}
+            </p>
+            <span className="shrink-0 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
+              {unitLabel}
+            </span>
+          </div>
+          {conversionSummary && (
+            <p className="mt-1 truncate text-[11px] font-medium tabular-nums text-[var(--mn-muted-text)]">
+              = {conversionSummary}
+            </p>
+          )}
         </div>
 
-        {/* Mandi Unit Shortcuts */}
-        <div className="mb-3 grid grid-cols-4 gap-2">
+        {/* Standard + Regional Mandi Unit Shortcuts */}
+        <div className="mb-2 grid grid-cols-4 gap-2">
           <button
             type="button"
             onClick={pressClear}
-            className="min-h-11 rounded-xl bg-[var(--mn-danger-soft)] text-xs font-bold text-[var(--mn-danger)] cursor-pointer"
+            className="min-h-10 rounded-xl bg-[var(--mn-danger-soft)] text-xs font-bold text-[var(--mn-danger)] cursor-pointer"
           >
             C
           </button>
@@ -165,23 +206,56 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
             type="button"
             onClick={pressBackspace}
             aria-label="Backspace"
-            className="flex min-h-11 items-center justify-center rounded-xl bg-[var(--mn-background)] border border-[var(--mn-border)] text-[var(--mn-dark-text)] cursor-pointer"
+            className="flex min-h-10 items-center justify-center rounded-xl bg-[var(--mn-background)] text-[var(--mn-dark-text)] cursor-pointer"
           >
             <Delete className="h-4 w-4" />
           </button>
           <button
             type="button"
-            onClick={() => applyFactor("100", "div")}
-            className="min-h-11 rounded-xl bg-[var(--mn-soft-green)] px-1 text-[11px] font-semibold text-[var(--mn-primary)] cursor-pointer"
+            onClick={() => applyFactor("100", "div", "Quintal")}
+            className="min-h-10 rounded-xl bg-[var(--mn-soft-green)] px-1 text-[11px] font-semibold text-[var(--mn-primary)] cursor-pointer"
           >
             kg→qtl
           </button>
           <button
             type="button"
-            onClick={() => applyFactor("100", "mul")}
-            className="min-h-11 rounded-xl bg-[var(--mn-soft-green)] px-1 text-[11px] font-semibold text-[var(--mn-primary)] cursor-pointer"
+            onClick={() => applyFactor("100", "mul", "kg")}
+            className="min-h-10 rounded-xl bg-[var(--mn-soft-green)] px-1 text-[11px] font-semibold text-[var(--mn-primary)] cursor-pointer"
           >
             qtl→kg
+          </button>
+        </div>
+
+        <div className="mb-3 grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              applyFactor(isSouth ? "75" : "40", "mul", isSouth ? "मूटा (75kg)" : "मन (40kg)")
+            }
+            className="min-h-9 rounded-xl bg-[var(--mn-warm-accent-soft)] px-1 text-[10px] font-bold text-[#6E470C] cursor-pointer"
+          >
+            {isSouth ? "मूटा×75" : "मन×40kg"}
+          </button>
+          <button
+            type="button"
+            onClick={() => applyFactor("50", "mul", "बोरी (50kg)")}
+            className="min-h-9 rounded-xl bg-[var(--mn-warm-accent-soft)] px-1 text-[10px] font-bold text-[#6E470C] cursor-pointer"
+          >
+            बोरी×50kg
+          </button>
+          <button
+            type="button"
+            onClick={() => applyFactor("100", "div", "₹/kg")}
+            className="min-h-9 rounded-xl bg-[var(--mn-background)] px-1 text-[10px] font-bold text-[var(--mn-dark-text)] cursor-pointer"
+          >
+            ₹/q→₹/kg
+          </button>
+          <button
+            type="button"
+            onClick={() => applyFactor("0.98", "mul", unitLabel)}
+            className="min-h-9 rounded-xl bg-[var(--mn-background)] px-1 text-[10px] font-bold text-[var(--mn-danger)] cursor-pointer"
+          >
+            −2% Cut
           </button>
         </div>
 

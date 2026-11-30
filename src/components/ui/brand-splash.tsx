@@ -52,7 +52,7 @@ export function BrandSplash() {
     <div
       role="status"
       aria-label="Mandi Nyay"
-      className={`absolute inset-0 z-50 flex flex-col items-center bg-[#FBF8EE] text-center transition-opacity duration-400 ${
+      className={`fixed inset-y-0 left-1/2 z-50 flex w-full max-w-[412px] -translate-x-1/2 flex-col items-center bg-[#FBF8EE] text-center transition-opacity duration-400 ${
         fading ? "opacity-0" : "opacity-100"
       }`}
     >

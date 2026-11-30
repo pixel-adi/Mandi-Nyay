@@ -75,9 +75,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="hi" className={`${fontVars} h-full antialiased`}>
       <body
-        className={`${notoDevanagari.className} font-sans min-h-full bg-[var(--mn-background)] sm:bg-[#EAE6DC] text-[var(--mn-dark-text)] sm:flex sm:items-center sm:justify-center`}
+        className={`${notoDevanagari.className} font-sans min-h-full bg-[var(--mn-background)] sm:bg-[#EAE6DC] text-[var(--mn-dark-text)]`}
       >
-        <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-hidden overflow-y-auto bg-[var(--mn-background)] sm:my-4 sm:h-[860px] sm:min-h-[820px] sm:max-h-[92dvh] sm:rounded-[40px] sm:border-[8px] sm:border-[#1E2B23] sm:shadow-2xl">
+        <div className="relative mx-auto flex min-h-dvh w-full max-w-[412px] flex-col overflow-x-clip bg-[var(--mn-background)] sm:shadow-[0_12px_48px_rgba(33,48,39,0.08)]">
           <LocaleProvider>
             <TransactionProvider>
               <VoiceAgentProvider>
