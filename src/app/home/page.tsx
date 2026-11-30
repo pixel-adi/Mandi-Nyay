@@ -107,6 +107,7 @@ export default function FarmerHomePage() {
 
           <div
             ref={carouselRef}
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             onScroll={() => {
               const el = carouselRef.current;
               if (!el) return;
