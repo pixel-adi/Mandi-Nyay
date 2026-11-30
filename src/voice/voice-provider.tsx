@@ -3,6 +3,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SarvamVoiceAdapter } from "./sarvam-adapter";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
+import { useLocale } from "@/lib/i18n/locale-provider";
+import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import type { reconcileSale } from "@/finance/engine";
+type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
+import type { VoiceMandiRateContext } from "@/app/api/voice/orchestrate/route";
 import type { TransactionEvent } from "@/transactions/events";
 import type {
   SarvamSessionConfigResponse,
@@ -17,6 +22,13 @@ interface VoiceContextValue {
   transcripts: TranscriptEntry[];
   errorMessage: string | null;
   isConfigured: boolean | null;
+  liveBreakdown: ReconciliationBreakdown | null;
+  mandiRateContext: VoiceMandiRateContext | null;
+  shouldPromptReceiptPhoto: boolean;
+  weightCutPct: number;
+  latestAssistantReply: string | null;
+  autoSaveRequested: boolean;
+  clearAutoSaveFlag: () => void;
   startSession: () => Promise<void>;
   stopSession: () => Promise<void>;
   toggleMute: () => void;
@@ -34,8 +46,21 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
 
-  const { dispatchEvents } = useTransactionDraft();
+  const { locale } = useLocale();
+  const { draft, dispatchEvents } = useTransactionDraft();
   const adapterRef = useRef<SarvamVoiceAdapter | null>(null);
+
+  const [liveBreakdown, setLiveBreakdown] =
+    useState<ReconciliationBreakdown | null>(null);
+  const [mandiRateContext, setMandiRateContext] =
+    useState<VoiceMandiRateContext | null>(null);
+  const [shouldPromptReceiptPhoto, setShouldPromptReceiptPhoto] =
+    useState(false);
+  const [weightCutPct, setWeightCutPct] = useState(0);
+  const [latestAssistantReply, setLatestAssistantReply] = useState<string | null>(
+    null
+  );
+  const [autoSaveRequested, setAutoSaveRequested] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -67,23 +92,73 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       ]);
 
       if (role === "user") {
-        fetch("/api/sarvam/extract-events", {
+        fetch("/api/voice/orchestrate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transcript: content, role }),
+          body: JSON.stringify({ transcript: content, locale, draft }),
         })
           .then((res) => res.json())
-          .then((data: { events?: TransactionEvent[] }) => {
-            if (data.events && data.events.length > 0) {
-              dispatchEvents(data.events);
+          .then(
+            (data: {
+              events?: TransactionEvent[];
+              liveBreakdown?: ReconciliationBreakdown | null;
+              mandiRateContext?: VoiceMandiRateContext | null;
+              shouldPromptReceiptPhoto?: boolean;
+              weightCutPct?: number;
+              assistantReply?: string;
+              detectedIntent?: string;
+            }) => {
+              if (data.events && data.events.length > 0) {
+                dispatchEvents(data.events);
+              }
+              if (data.liveBreakdown !== undefined) {
+                setLiveBreakdown(data.liveBreakdown);
+              }
+              if (data.mandiRateContext !== undefined) {
+                setMandiRateContext(data.mandiRateContext);
+              }
+              if (typeof data.shouldPromptReceiptPhoto === "boolean") {
+                setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
+              }
+              if (typeof data.weightCutPct === "number") {
+                setWeightCutPct(data.weightCutPct);
+              }
+              if (data.assistantReply) {
+                setLatestAssistantReply(data.assistantReply);
+                setTranscripts((prev) => [
+                  ...prev,
+                  {
+                    id: `${Date.now()}-ai-${Math.random().toString(36).slice(2, 6)}`,
+                    role: "assistant",
+                    content: data.assistantReply!,
+                    timestamp: new Date().toISOString(),
+                  },
+                ]);
+
+                // Read aloud in regional language when live Sarvam stream isn't active
+                if (
+                  state === "disconnected" &&
+                  typeof window !== "undefined" &&
+                  "speechSynthesis" in window
+                ) {
+                  const u = new SpeechSynthesisUtterance(data.assistantReply);
+                  u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+                  u.rate = 0.95;
+                  window.speechSynthesis.cancel();
+                  window.speechSynthesis.speak(u);
+                }
+              }
+              if (data.detectedIntent === "save" && data.liveBreakdown) {
+                setAutoSaveRequested(true);
+              }
             }
-          })
+          )
           .catch(() => {
-            // Non-blocking: transcript remains visible even if extraction fails
+            // Non-blocking: transcript remains visible even if orchestration fails
           });
       }
     },
-    [dispatchEvents]
+    [dispatchEvents, draft, locale, state]
   );
 
   const startSession = useCallback(async () => {
@@ -152,6 +227,16 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
 
   const clearTranscripts = useCallback(() => {
     setTranscripts([]);
+    setLiveBreakdown(null);
+    setMandiRateContext(null);
+    setShouldPromptReceiptPhoto(false);
+    setWeightCutPct(0);
+    setLatestAssistantReply(null);
+    setAutoSaveRequested(false);
+  }, []);
+
+  const clearAutoSaveFlag = useCallback(() => {
+    setAutoSaveRequested(false);
   }, []);
 
   const simulateUserTranscript = useCallback(
@@ -170,6 +255,13 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         transcripts,
         errorMessage,
         isConfigured,
+        liveBreakdown,
+        mandiRateContext,
+        shouldPromptReceiptPhoto,
+        weightCutPct,
+        latestAssistantReply,
+        autoSaveRequested,
+        clearAutoSaveFlag,
         startSession,
         stopSession,
         toggleMute,

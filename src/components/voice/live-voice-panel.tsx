@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +10,8 @@ import {
   MessageSquarePlus,
   Calculator,
   Check,
+  Camera,
+  TrendingUp,
 } from "lucide-react";
 import { VoiceAssistant } from "@/components/opensource/voice-assistant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,15 +25,25 @@ import { cn } from "@/lib/cn";
 
 export function LiveVoicePanel() {
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { draft, setReconciliation, dispatchEvent } = useTransactionDraft();
   const [calculating, setCalculating] = useState(false);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [receiptMergedNote, setReceiptMergedNote] = useState<string | null>(
+    null
+  );
   const {
     state,
     audioLevel,
     transcripts,
     errorMessage,
     isConfigured,
+    liveBreakdown,
+    mandiRateContext,
+    shouldPromptReceiptPhoto,
+    weightCutPct,
+    autoSaveRequested,
+    clearAutoSaveFlag,
     startSession,
     stopSession,
     toggleMute,
@@ -50,7 +62,7 @@ export function LiveVoicePanel() {
     }
   }, [isConfigured, startSession, state]);
 
-  const handleCalculateAndSave = async () => {
+  const handleCalculateAndSave = useCallback(async () => {
     setCalculating(true);
     try {
       const res = await fetch("/api/sarvam/summarize-and-reconcile", {
@@ -90,6 +102,82 @@ export function LiveVoicePanel() {
       }
     } finally {
       setCalculating(false);
+    }
+  }, [dispatchEvent, draft, router, setReconciliation]);
+
+  useEffect(() => {
+    if (autoSaveRequested && !calculating) {
+      clearAutoSaveFlag();
+      const tId = window.setTimeout(() => {
+        void handleCalculateAndSave();
+      }, 0);
+      return () => window.clearTimeout(tId);
+    }
+  }, [autoSaveRequested, calculating, clearAutoSaveFlag, handleCalculateAndSave]);
+
+  const handleInlineReceiptUpload = async (file: File) => {
+    setUploadingReceipt(true);
+    setReceiptMergedNote(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/receipts/analyze", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        extraction?: {
+          fields?: {
+            cropName?: string;
+            grossWeight?: string;
+            ratePerUnit?: string;
+          };
+        };
+      };
+      if (res.ok && data.extraction?.fields) {
+        const now = new Date().toISOString();
+        const fields = data.extraction.fields;
+        if (fields.cropName) {
+          dispatchEvent({
+            type: "SALE_FIELD_UPDATED",
+            field: "cropName",
+            value: fields.cropName,
+            source: "receipt",
+            timestamp: now,
+          });
+        }
+        if (fields.grossWeight) {
+          dispatchEvent({
+            type: "SALE_FIELD_UPDATED",
+            field: "grossWeight",
+            value: fields.grossWeight,
+            source: "receipt",
+            timestamp: now,
+          });
+        }
+        if (fields.ratePerUnit) {
+          dispatchEvent({
+            type: "SALE_FIELD_UPDATED",
+            field: "ratePerUnit",
+            value: fields.ratePerUnit,
+            source: "receipt",
+            timestamp: now,
+          });
+        }
+        dispatchEvent({
+          type: "RECEIPT_ANALYZED",
+          receiptId: `rcpt_${Date.now()}`,
+          detectedFieldsCount: Object.keys(fields).length,
+          timestamp: now,
+        });
+        setReceiptMergedNote(
+          locale === "hi"
+            ? "पर्ची के आंकड़े जुड़ गए हैं!"
+            : "Receipt details merged into draft!"
+        );
+      }
+    } finally {
+      setUploadingReceipt(false);
     }
   };
 
@@ -282,6 +370,124 @@ export function LiveVoicePanel() {
           )}
         </CardContent>
       </Card>
+
+      {/* Live Gov Agmarknet Rate + Real-Time Calculation + Inline Parchi Prompt */}
+      {(mandiRateContext || liveBreakdown || shouldPromptReceiptPhoto) && (
+        <div className="space-y-3">
+          {mandiRateContext && (
+            <div className="mn-neu-card rounded-2xl border border-[var(--mn-primary)]/25 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-[var(--mn-primary)]">
+                  <TrendingUp className="h-4 w-4 shrink-0" />
+                  <span>
+                    {mandiRateContext.mandiName} • {mandiRateContext.commodity}
+                  </span>
+                </div>
+                <span className="rounded-full bg-[var(--mn-soft-green)] px-2 py-0.5 text-[10px] font-bold text-[var(--mn-primary)]">
+                  {mandiRateContext.source === "live_agmarknet"
+                    ? "Gov Agmarknet"
+                    : "Mandi Ref"}
+                </span>
+              </div>
+              <p className="mt-1.5 font-semibold tabular-nums text-[var(--mn-dark-text)]">
+                Modal: ₹{mandiRateContext.modalPrice.toLocaleString("en-IN")}/q
+                {mandiRateContext.mspFloor
+                  ? ` • MSP: ₹${mandiRateContext.mspFloor.toLocaleString("en-IN")}`
+                  : ""}
+                {typeof mandiRateContext.rateDeltaVsModal === "number" && (
+                  <span
+                    className={cn(
+                      "ml-1.5 font-bold",
+                      mandiRateContext.rateDeltaVsModal < 0
+                        ? "text-[#6E470C]"
+                        : "text-[var(--mn-primary)]"
+                    )}
+                  >
+                    ({mandiRateContext.rateDeltaVsModal >= 0 ? "+" : ""}₹
+                    {mandiRateContext.rateDeltaVsModal} vs yours)
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
+
+          {liveBreakdown && (
+            <div className="mn-neu-card rounded-2xl border border-[var(--mn-border)] p-4 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[var(--mn-dark-text)]">
+                  {locale === "hi" ? "लाइव हिसाब" : "Live Calculation"}
+                </span>
+                {weightCutPct > 2 && (
+                  <span className="rounded-full bg-[var(--mn-danger-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--mn-danger)]">
+                    {weightCutPct}% cut (&gt;2%)
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--mn-background)] p-2.5 text-center tabular-nums">
+                <div>
+                  <p className="text-[10px] text-[var(--mn-muted-text)]">
+                    {locale === "hi" ? "मिलने थे" : "Payable"}
+                  </p>
+                  <p className="font-bold text-[var(--mn-primary)]">
+                    ₹{liveBreakdown.expectedPayment}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[var(--mn-muted-text)]">
+                    {locale === "hi" ? "मिले" : "Paid"}
+                  </p>
+                  <p className="font-bold text-[var(--mn-dark-text)]">
+                    ₹{liveBreakdown.totalReceived}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[var(--mn-muted-text)]">
+                    {locale === "hi" ? "अंतर" : "Diff"}
+                  </p>
+                  <p className="font-bold text-[var(--mn-danger)]">
+                    ₹{liveBreakdown.difference}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {shouldPromptReceiptPhoto && (
+            <div className="rounded-2xl border border-[var(--mn-warm-accent)]/70 bg-[var(--mn-warm-accent-soft)] p-3.5 text-xs space-y-2.5">
+              <p className="font-bold text-[#6E470C]">
+                {locale === "hi"
+                  ? "पर्ची की फ़ोटो अपलोड करें (कटौती जांचने के लिए)"
+                  : "Upload Mandi Parchi Photo (to verify deductions)"}
+              </p>
+              <label className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 font-bold text-[var(--mn-primary)] border border-[var(--mn-primary)]/30 cursor-pointer hover:bg-[var(--mn-soft-green)]/30">
+                <Camera className="h-4 w-4" />
+                <span>
+                  {uploadingReceipt
+                    ? "..."
+                    : locale === "hi"
+                      ? "पर्ची की फ़ोटो चुनें / खींचें"
+                      : "Capture / Upload Parchi"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleInlineReceiptUpload(f);
+                  }}
+                />
+              </label>
+              {receiptMergedNote && (
+                <p className="font-semibold text-[var(--mn-primary)]">
+                  ✓ {receiptMergedNote}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* One-Tap Sample Voice Phrases */}
       <Card>
