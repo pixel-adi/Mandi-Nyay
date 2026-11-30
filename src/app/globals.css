@@ -67,26 +67,26 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle warm neumorphism tuned for #FAF8F2 */
+/* Soft, sunlit neumorphism tuned for #FBF8EE */
 .mn-neu-orb {
-  background: linear-gradient(145deg, #FFFDF8, #EFEAE0);
+  background: linear-gradient(145deg, #FFFDF9, #F2EDE0);
   box-shadow:
-    9px 9px 22px rgba(206, 198, 179, 0.55),
-    -8px -8px 20px rgba(255, 255, 255, 0.92);
+    8px 10px 24px rgba(196, 188, 168, 0.38),
+    -6px -6px 18px rgba(255, 255, 255, 0.94);
 }
 
 .mn-neu-card {
   background: #FFFFFF;
   box-shadow:
-    5px 5px 14px rgba(212, 205, 188, 0.42),
-    -4px -4px 12px rgba(255, 255, 255, 0.85);
+    0 6px 18px rgba(198, 190, 170, 0.22),
+    0 1px 3px rgba(33, 48, 39, 0.04);
 }
 
 .mn-neu-pill {
-  background: #FAF8F2;
+  background: #FFFFFF;
   box-shadow:
-    3px 3px 8px rgba(210, 202, 184, 0.45),
-    -3px -3px 8px rgba(255, 255, 255, 0.9);
+    0 3px 10px rgba(198, 190, 170, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 @keyframes pulse-ring {

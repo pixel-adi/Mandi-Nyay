@@ -52,10 +52,10 @@ export function MobileShell({
       {/* Top Bar */}
       <header
         className={cn(
-          "fixed top-0 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 items-center justify-between gap-2 px-4 py-3 transition-colors",
+          "fixed top-0 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 items-center justify-between gap-2 px-5 py-3.5 transition-colors",
           greenHeader
             ? "bg-[var(--mn-primary)] text-white"
-            : "border-b border-[var(--mn-border)] bg-[var(--mn-background)]/95 backdrop-blur-xs"
+            : "border-b border-[var(--mn-border)]/80 bg-[var(--mn-background)]/95 backdrop-blur-sm"
         )}
       >
         <Link href="/home" className="flex items-center gap-2.5 min-w-0">
@@ -164,8 +164,8 @@ export function MobileShell({
       </header>
 
       {/* Main Content */}
-      <main className={cn("flex-1 pt-[68px]", !hideNav && "pb-28")}>
-        {greenHeader ? children : <div className="px-4 py-4">{children}</div>}
+      <main className={cn("flex-1 pt-[74px]", !hideNav && "pb-32")}>
+        {greenHeader ? children : <div className="px-5 py-6">{children}</div>}
       </main>
 
       {/* Floating Pill Bottom Navigation */}

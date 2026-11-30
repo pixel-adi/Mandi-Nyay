@@ -1,37 +1,37 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import { LottiePlayer } from "./lottie-player";
 
-const SPLASH_KEY = "mandi_nyay_splash_seen_v1";
 const ONBOARDED_KEY = "mandi_nyay_onboarded_v1";
+let splashShownThisLoad = false;
 
 export function BrandSplash() {
   const router = useRouter();
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     try {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const seen = window.sessionStorage.getItem(SPLASH_KEY);
       const onboarded = window.localStorage.getItem(ONBOARDED_KEY);
 
-      if (reduced || seen) {
-        if (onboarded) {
+      if (reduced || splashShownThisLoad) {
+        if (pathname === "/" && onboarded) {
           router.replace("/home");
         }
         return;
       }
 
+      splashShownThisLoad = true;
       const showTimer = window.setTimeout(() => setVisible(true), 0);
       const fadeTimer = window.setTimeout(() => setFading(true), 3200);
       const hideTimer = window.setTimeout(() => {
-        window.sessionStorage.setItem(SPLASH_KEY, "1");
         setVisible(false);
-        if (onboarded) {
+        if (pathname === "/" && onboarded) {
           router.replace("/home");
         }
       }, 3600);
@@ -44,7 +44,7 @@ export function BrandSplash() {
     } catch {
       return;
     }
-  }, [router]);
+  }, [pathname, router]);
 
   if (!visible) return null;
 

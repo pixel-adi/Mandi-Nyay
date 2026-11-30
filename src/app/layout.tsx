@@ -11,6 +11,7 @@ import "./globals.css";
 import { LocaleProvider } from "@/lib/i18n/locale-provider";
 import { TransactionProvider } from "@/transactions/transaction-provider";
 import { VoiceAgentProvider } from "@/voice/voice-provider";
+import { BrandSplash } from "@/components/ui/brand-splash";
 
 const notoSans = Noto_Sans({
   variable: "--font-noto-sans",
@@ -78,7 +79,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       >
         <LocaleProvider>
           <TransactionProvider>
-            <VoiceAgentProvider>{children}</VoiceAgentProvider>
+            <VoiceAgentProvider>
+              <BrandSplash />
+              {children}
+            </VoiceAgentProvider>
           </TransactionProvider>
         </LocaleProvider>
       </body>

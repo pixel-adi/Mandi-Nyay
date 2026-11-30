@@ -76,8 +76,11 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
   test("Review -> 25 Quintal Wheat Demo -> Reconcile -> Share -> History -> Receipt -> Profile", async ({
     page,
   }) => {
-    // Switch to English first
+    // Switch to English first (wait for 3.6s splash reveal)
     await page.goto("/");
+    await expect(page.getByRole("button", { name: /English/i })).toBeVisible({
+      timeout: 7000,
+    });
     await page.getByRole("button", { name: /English/i }).click();
 
     await page.goto("/review");

@@ -7,7 +7,6 @@ import { ArrowRight, Check, ShieldCheck } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { LANGUAGE_LIST } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
-import { BrandSplash } from "@/components/ui/brand-splash";
 import { cn } from "@/lib/cn";
 
 export default function OnboardingPage() {
@@ -24,13 +23,11 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between bg-[var(--mn-background)] px-5 py-6 text-[var(--mn-dark-text)]">
-      <BrandSplash />
-
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between bg-[var(--mn-background)] px-6 py-8 text-[var(--mn-dark-text)]">
       {/* Editorial Illustration + Brand Promise */}
-      <div className="space-y-5">
+      <div className="space-y-6">
         <div className="flex flex-col items-center text-center">
-          <div className="relative h-44 w-full max-w-[280px] overflow-hidden rounded-3xl">
+          <div className="relative h-48 w-full max-w-[290px] overflow-hidden rounded-3xl">
             <Image
               src="/images/onboarding-hero.jpg"
               alt="Mandi Nyay farmer illustration"

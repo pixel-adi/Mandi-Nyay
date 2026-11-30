@@ -50,9 +50,9 @@ export default function FarmerHomePage() {
 
   return (
     <MobileShell>
-      <div className="space-y-6">
+      <div className="space-y-8">
         {/* Voice-First Hero with Subtle Neumorphic Lottie Orb */}
-        <section className="flex flex-col items-center pt-2 text-center">
+        <section className="flex flex-col items-center pt-3 text-center">
           <p className="text-xs font-medium text-[var(--mn-muted-text)]">
             {t.home.greeting}
           </p>
@@ -60,24 +60,24 @@ export default function FarmerHomePage() {
           <Link
             href="/voice"
             aria-label={t.home.startVoiceCta}
-            className="mn-neu-orb mt-4 flex h-36 w-36 items-center justify-center rounded-full border border-white/80 transition-transform active:scale-95"
+            className="mn-neu-orb mt-5 flex h-40 w-40 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
           >
-            <LottiePlayer src="/lotties/voice-idle.json" className="h-28 w-28" />
+            <LottiePlayer src="/lotties/voice-idle.json" className="h-32 w-32" />
           </Link>
 
-          <h1 className="mt-5 text-2xl font-bold text-[var(--mn-dark-text)]">
+          <h1 className="mt-6 text-2xl font-bold text-[var(--mn-dark-text)]">
             {t.home.justSpeakTitle}
           </h1>
-          <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--mn-muted-text)]">
+          <p className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--mn-muted-text)]">
             {t.home.justSpeakSub}
           </p>
 
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             {intentPills.map((pill) => (
               <Link
                 key={pill.label}
                 href={pill.href}
-                className="mn-neu-pill inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--mn-border)]/70 px-3.5 py-1 text-xs font-semibold text-[var(--mn-dark-text)] transition-colors hover:bg-[var(--mn-soft-green)]/40"
+                className="mn-neu-pill inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--mn-border)]/70 px-4 py-1.5 text-xs font-semibold text-[var(--mn-dark-text)] transition-colors hover:bg-[var(--mn-soft-green)]/40"
               >
                 <span className={`h-2 w-2 rounded-full ${pill.dot}`} />
                 <span>{pill.label}</span>
@@ -87,7 +87,7 @@ export default function FarmerHomePage() {
 
           <Link
             href="/voice"
-            className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
+            className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
           >
             <Mic className="h-5 w-5" />
             <span>{t.home.startVoiceCta}</span>
@@ -95,7 +95,7 @@ export default function FarmerHomePage() {
         </section>
 
         {/* Horizontal "Try Saying" Prompt Cards */}
-        <section className="space-y-2.5">
+        <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[var(--mn-dark-text)]">
               {t.home.trySayingTitle}
@@ -111,16 +111,16 @@ export default function FarmerHomePage() {
             onScroll={() => {
               const el = carouselRef.current;
               if (!el) return;
-              const idx = Math.round(el.scrollLeft / 227);
+              const idx = Math.round(el.scrollLeft / 244);
               setActiveCard(Math.min(promptCards.length - 1, Math.max(0, idx)));
             }}
-            className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1"
+            className="no-scrollbar flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-1"
           >
             {promptCards.map((card, i) => (
               <Link
                 key={i}
                 href={card.href}
-                className="mn-neu-card flex min-w-[215px] max-w-[215px] snap-start flex-col justify-between gap-3 rounded-2xl border border-[var(--mn-border)]/80 p-3.5 transition-transform active:scale-[0.98]"
+                className="mn-neu-card flex min-w-[230px] max-w-[230px] snap-start flex-col justify-between gap-3.5 rounded-2xl border border-[var(--mn-border)]/70 p-4 transition-transform active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -154,7 +154,7 @@ export default function FarmerHomePage() {
                 aria-label={`Slide ${i + 1}`}
                 onClick={() => {
                   carouselRef.current?.scrollTo({
-                    left: i * 227,
+                    left: i * 244,
                     behavior: "smooth",
                   });
                   setActiveCard(i);
