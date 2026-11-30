@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -37,6 +37,18 @@ export function LiveVoicePanel() {
     toggleMute,
     simulateUserTranscript,
   } = useVoiceAgent();
+
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (autoStartedRef.current) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autostart") === "1" && isConfigured && state === "disconnected") {
+      autoStartedRef.current = true;
+      navigator.vibrate?.(15);
+      void startSession();
+    }
+  }, [isConfigured, startSession, state]);
 
   const handleCalculateAndSave = async () => {
     setCalculating(true);

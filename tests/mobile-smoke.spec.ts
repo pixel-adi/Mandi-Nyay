@@ -54,7 +54,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
 
     // Navigate to Live Voice and test one-tap sample phrase + 1-tap Calculate & Save
     await page.getByRole("link", { name: /Start Voice Hisaab/i }).first().click();
-    await expect(page).toHaveURL(/\/voice$/);
+    await expect(page).toHaveURL(/\/voice(\?autostart=1)?$/);
     await assertNoHorizontalOverflow(page);
     await expect(
       page.getByText("Mic activates only when you tap Start")
@@ -71,6 +71,13 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
       .click();
     await expect(page).toHaveURL(/\/reconcile$/);
     await expect(page.getByText("#MN-").first()).toBeVisible();
+
+    // Check Live Mandi Rates page
+    await page.goto("/rates");
+    await assertNoHorizontalOverflow(page);
+    await expect(
+      page.getByRole("heading", { name: /Today's Mandi Rates|आज के मंडी भाव/i })
+    ).toBeVisible();
   });
 
   test("Review -> 25 Quintal Wheat Demo -> Reconcile -> Share -> History -> Receipt -> Profile", async ({

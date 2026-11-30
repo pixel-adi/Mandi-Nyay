@@ -106,7 +106,15 @@ function getPresetDefaults(preset: string | null) {
   return null;
 }
 
-function ReviewTransactionForm({ preset }: { preset: string | null }) {
+function ReviewTransactionForm({
+  preset,
+  initialCrop,
+  initialRate,
+}: {
+  preset: string | null;
+  initialCrop: string | null;
+  initialRate: string | null;
+}) {
   const router = useRouter();
   const { t, locale } = useLocale();
   const { draft, dispatchEvents, setReconciliation } =
@@ -115,7 +123,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
   const [speaking, setSpeaking] = useState(false);
 
   const [cropName, setCropName] = useState(
-    initial?.cropName ?? draft.cropName?.value ?? ""
+    initialCrop ?? initial?.cropName ?? draft.cropName?.value ?? ""
   );
   const [grossWeight, setGrossWeight] = useState(
     initial?.grossWeight ?? draft.grossWeight?.value ?? ""
@@ -125,7 +133,7 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
     initial?.weightUnit ?? draft.weightUnit?.value ?? "quintal"
   );
   const [ratePerUnit, setRatePerUnit] = useState(
-    initial?.ratePerUnit ?? draft.ratePerUnit?.value ?? ""
+    initialRate ?? initial?.ratePerUnit ?? draft.ratePerUnit?.value ?? ""
   );
   const [rateUnit, setRateUnit] = useState<WeightUnit>(
     initial?.rateUnit ?? draft.rateUnit?.value ?? "quintal"
@@ -705,7 +713,16 @@ function ReviewTransactionForm({ preset }: { preset: string | null }) {
 function ReviewTransactionContent() {
   const searchParams = useSearchParams();
   const preset = searchParams.get("preset");
-  return <ReviewTransactionForm key={preset ?? "default"} preset={preset} />;
+  const crop = searchParams.get("crop");
+  const rate = searchParams.get("rate");
+  return (
+    <ReviewTransactionForm
+      key={`${preset ?? "default"}-${crop ?? ""}-${rate ?? ""}`}
+      preset={preset}
+      initialCrop={crop}
+      initialRate={rate}
+    />
+  );
 }
 
 export default function ReviewTransactionPage() {

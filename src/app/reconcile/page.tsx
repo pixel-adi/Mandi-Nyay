@@ -12,6 +12,9 @@ import {
   BookmarkCheck,
   Volume2,
   VolumeX,
+  Maximize2,
+  MessageCircle,
+  X,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { StepProgress } from "@/components/layout/step-progress";
@@ -21,14 +24,21 @@ import { Button } from "@/components/ui/button";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { getRatesCopy } from "@/lib/rates/rates-i18n";
+import {
+  getDefaultMandiForLocale,
+  matchBenchmarkRateForCrop,
+} from "@/lib/rates/mandi-rates";
 import { saveLocalSale } from "@/db/local-history";
 import { cn } from "@/lib/cn";
 
 export default function ReconcileResultsPage() {
   const { t, locale } = useLocale();
+  const rCopy = getRatesCopy(locale);
   const { reconciliation, draft, dispatchEvent } = useTransactionDraft();
   const [saved, setSaved] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [showCounterCard, setShowCounterCard] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -224,6 +234,85 @@ export default function ReconcileResultsPage() {
           </Card>
         )}
 
+        {/* Mandi Rate & Weight-Cut Fairness Check */}
+        {(() => {
+          const crop = draft.cropName?.value ?? "";
+          const defaultMandi = getDefaultMandiForLocale(locale);
+          const bench = crop
+            ? matchBenchmarkRateForCrop(crop, defaultMandi.id)
+            : undefined;
+          const userRate = Number(draft.ratePerUnit?.value ?? 0);
+          const grossAmt = Number(reconciliation.grossAmount);
+          const qtyCutAmt = Number(reconciliation.quantityDeductionAmount);
+          const cutPct = grossAmt > 0 ? (qtyCutAmt / grossAmt) * 100 : 0;
+          const showCutWarn = cutPct > 2;
+          const showRateCard = Boolean(bench && userRate > 0);
+          if (!showCutWarn && !showRateCard) return null;
+
+          const belowModal = bench ? userRate < bench.modalPrice : false;
+          return (
+            <Card className="border-[var(--mn-border)]">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">
+                  {rCopy.rateFairnessTitle}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {showRateCard && bench && (
+                  <div
+                    className={cn(
+                      "rounded-xl p-3 font-medium",
+                      belowModal
+                        ? "bg-[var(--mn-warm-accent-soft)] text-[#6E470C]"
+                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                    )}
+                  >
+                    <p className="font-bold">
+                      {belowModal ? rCopy.belowMandiWarn : rCopy.aboveMandiGood}
+                    </p>
+                    <p className="mt-1 tabular-nums">
+                      ₹{userRate.toLocaleString("en-IN")} vs {defaultMandi.name}{" "}
+                      (₹{bench.modalPrice.toLocaleString("en-IN")}/{bench.unit})
+                    </p>
+                  </div>
+                )}
+                {showCutWarn && (
+                  <div className="flex items-start gap-2 rounded-xl bg-[var(--mn-danger-soft)] p-3 font-medium text-[var(--mn-danger)]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      {rCopy.weightCutWarn} ({cutPct.toFixed(1)}%)
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+
+        {/* Counter Proof & WhatsApp Quick Actions */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowCounterCard(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--mn-primary)] bg-[var(--mn-surface)] px-3 py-2 text-xs font-bold text-[var(--mn-primary)] cursor-pointer hover:bg-[var(--mn-soft-green)]/40"
+          >
+            <Maximize2 className="h-4 w-4 shrink-0" />
+            <span>{rCopy.showBuyer}</span>
+          </button>
+
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `Mandi Nyay Hisaab (${draft.cropName?.value ?? "Crop"})\n${rCopy.counterNetDue}: ₹${reconciliation.expectedPayment}\n${rCopy.counterPaid}: ₹${reconciliation.totalReceived}\n${rCopy.counterBalance}: ₹${reconciliation.difference}`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white shadow-xs hover:brightness-95"
+          >
+            <MessageCircle className="h-4 w-4 shrink-0" />
+            <span>{rCopy.whatsappShare}</span>
+          </a>
+        </div>
+
         {/* Partial Payment Follow-up Action */}
         {reconciliation.outcome === "PARTIALLY_PAID" && (
           <Link
@@ -285,6 +374,81 @@ export default function ReconcileResultsPage() {
           <span>{t.reconcile.shareBtn}</span>
         </Link>
       </div>
+
+      {/* Full-Screen High-Contrast Counter Proof Modal */}
+      {showCounterCard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={rCopy.counterCardHeader}
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-[#142B20] p-6 text-white"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold uppercase tracking-wider text-white/80">
+              {rCopy.counterCardHeader}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCounterCard(false)}
+              aria-label={rCopy.closeCounterCard}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="mx-auto w-full max-w-md space-y-5">
+            <div className="rounded-3xl bg-white p-6 text-[var(--mn-dark-text)] shadow-2xl space-y-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--mn-muted-text)]">
+                  {draft.cropName?.value ?? "Crop Sale"}
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[var(--mn-dark-text)]">
+                  {draft.grossWeight?.value ?? ""} {draft.weightUnit?.value ?? "quintal"} • ₹
+                  {draft.ratePerUnit?.value ?? ""}/{draft.rateUnit?.value ?? "quintal"}
+                </p>
+              </div>
+
+              <div className="space-y-4 border-t border-dashed border-[var(--mn-border)] pt-4">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--mn-muted-text)]">
+                    {rCopy.counterNetDue}
+                  </p>
+                  <p className="text-3xl font-extrabold tabular-nums text-[var(--mn-primary)]">
+                    ₹{reconciliation.expectedPayment}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-[var(--mn-muted-text)]">
+                    {rCopy.counterPaid}
+                  </p>
+                  <p className="text-3xl font-extrabold tabular-nums text-[var(--mn-dark-text)]">
+                    ₹{reconciliation.totalReceived}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[var(--mn-warm-accent-soft)] p-4">
+                  <p className="text-xs font-bold text-[#6E470C]">
+                    {rCopy.counterBalance}
+                  </p>
+                  <p className="text-4xl font-black tabular-nums text-[var(--mn-danger)]">
+                    ₹{reconciliation.difference}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCounterCard(false)}
+            className="mx-auto inline-flex min-h-12 w-full max-w-md items-center justify-center rounded-2xl bg-white px-6 py-3 text-sm font-bold text-[#142B20] cursor-pointer"
+          >
+            {rCopy.closeCounterCard}
+          </button>
+        </div>
+      )}
     </MobileShell>
   );
 }

@@ -17,12 +17,14 @@ import {
 } from "@/db/local-history";
 import { useLocalSales } from "@/db/use-local-sales";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { cn } from "@/lib/cn";
 
 export default function HistoryPage() {
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const rCopy = getRatesCopy(locale);
   const sales = useLocalSales();
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
 
@@ -260,29 +262,56 @@ export default function HistoryPage() {
           </Card>
         ) : (
           <div className="space-y-4">
-            {filtered.map((item) => (
-              <PaperReceiptCard
-                key={item.id}
-                receiptId={item.id}
-                cropName={item.cropName}
-                createdAt={item.createdAt}
-                weightLabel={item.weightLabel}
-                rateLabel={item.rateLabel}
-                breakdown={item.breakdown}
-                onDelete={() => handleDelete(item.id)}
-                onClick={() => {
-                  dispatchEvent({
-                    type: "SALE_FIELD_UPDATED",
-                    field: "cropName",
-                    value: item.cropName,
-                    source: "manual",
-                    timestamp: new Date().toISOString(),
-                  });
-                  setReconciliation(item.breakdown);
-                  router.push("/reconcile");
-                }}
-              />
-            ))}
+            {filtered.map((item) => {
+              const canSettle =
+                item.breakdown.outcome === "PARTIALLY_PAID" ||
+                item.breakdown.outcome === "UNEXPLAINED_SHORTFALL";
+              return (
+                <div key={item.id} className="space-y-2">
+                  <PaperReceiptCard
+                    receiptId={item.id}
+                    cropName={item.cropName}
+                    createdAt={item.createdAt}
+                    weightLabel={item.weightLabel}
+                    rateLabel={item.rateLabel}
+                    breakdown={item.breakdown}
+                    onDelete={() => handleDelete(item.id)}
+                    onClick={() => {
+                      dispatchEvent({
+                        type: "SALE_FIELD_UPDATED",
+                        field: "cropName",
+                        value: item.cropName,
+                        source: "manual",
+                        timestamp: new Date().toISOString(),
+                      });
+                      setReconciliation(item.breakdown);
+                      router.push("/reconcile");
+                    }}
+                  />
+                  {canSettle && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveLocalSale({
+                          ...item,
+                          breakdown: {
+                            ...item.breakdown,
+                            outcome: "MATCHED",
+                            totalReceived: item.breakdown.expectedPayment,
+                            pendingPromisedAmount: "0.00",
+                            difference: "0.00",
+                          },
+                        });
+                        window.dispatchEvent(new Event("mandi-nyay-history-change"));
+                      }}
+                      className="inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)]/70 px-4 py-2 text-xs font-bold text-[var(--mn-primary)] transition-colors hover:bg-[var(--mn-soft-green)] cursor-pointer"
+                    >
+                      ✓ {rCopy.markFullPaid} (₹{item.breakdown.difference})
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

@@ -1,24 +1,58 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mic } from "lucide-react";
+import { MapPin, Mic, TrendingDown, TrendingUp } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useLocalSales } from "@/db/use-local-sales";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
+import { getRatesCopy } from "@/lib/rates/rates-i18n";
+import {
+  getBenchmarkRatesForMandi,
+  getDefaultMandiForLocale,
+  type MandiRatesResponse,
+} from "@/lib/rates/mandi-rates";
 
 export default function FarmerHomePage() {
   const router = useRouter();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const rCopy = getRatesCopy(locale);
   const savedSales = useLocalSales();
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
   const recentTwo = savedSales.slice(0, 2);
   const carouselRef = useRef<HTMLDivElement>(null);
   const [activeCard, setActiveCard] = useState(0);
+
+  const defaultMandi = getDefaultMandiForLocale(locale);
+  const [ratesData, setRatesData] = useState<MandiRatesResponse>(() => ({
+    mandi: defaultMandi,
+    source: "benchmark",
+    updatedAt: "",
+    rates: getBenchmarkRatesForMandi(defaultMandi.id),
+  }));
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/mandi-rates?locale=${locale}`);
+        if (res.ok && active) {
+          const json = (await res.json()) as MandiRatesResponse;
+          setRatesData(json);
+        }
+      } catch {
+        // Keep benchmark fallback seamlessly
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [locale]);
 
   const intentPills = [
     { href: "/voice", dot: "bg-[#245C43]", label: t.home.intentNewSale },
@@ -58,7 +92,7 @@ export default function FarmerHomePage() {
           </p>
 
           <Link
-            href="/voice"
+            href="/voice?autostart=1"
             aria-label={t.home.startVoiceCta}
             className="mn-neu-orb mt-5 flex h-40 w-40 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
           >
@@ -86,7 +120,7 @@ export default function FarmerHomePage() {
           </div>
 
           <Link
-            href="/voice"
+            href="/voice?autostart=1"
             className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
           >
             <Mic className="h-5 w-5" />
@@ -166,6 +200,67 @@ export default function FarmerHomePage() {
                 }`}
               />
             ))}
+          </div>
+        </section>
+
+        {/* Compact Location-Aware Mandi Rate Strip */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+              <h3 className="truncate text-sm font-bold text-[var(--mn-dark-text)]">
+                {rCopy.homeStripTitle} • {ratesData.mandi.name}
+              </h3>
+            </div>
+            <Link
+              href="/rates"
+              className="shrink-0 text-xs font-semibold text-[var(--mn-primary)] hover:underline"
+            >
+              {rCopy.viewAllRates}
+            </Link>
+          </div>
+
+          <div
+            className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1"
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          >
+            {ratesData.rates.slice(0, 4).map((rate) => {
+              const up = rate.trendDelta >= 0;
+              return (
+                <Link
+                  key={rate.commodity}
+                  href={`/review?crop=${encodeURIComponent(
+                    rate.displayName
+                  )}&rate=${rate.modalPrice}`}
+                  className="mn-neu-card flex min-w-[148px] shrink-0 flex-col gap-1.5 rounded-2xl border border-[var(--mn-border)]/70 p-3.5 transition-transform active:scale-[0.98]"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate text-xs font-bold text-[var(--mn-dark-text)]">
+                      {rate.commodity}
+                    </span>
+                    {rate.trendDelta !== 0 && (
+                      <span
+                        className={`inline-flex items-center text-[10px] font-bold ${
+                          up ? "text-[var(--mn-primary)]" : "text-[var(--mn-danger)]"
+                        }`}
+                      >
+                        {up ? (
+                          <TrendingUp className="h-3 w-3" />
+                        ) : (
+                          <TrendingDown className="h-3 w-3" />
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-base font-bold tabular-nums text-[var(--mn-primary)]">
+                    ₹{rate.modalPrice.toLocaleString("en-IN")}
+                    <span className="text-[10px] font-medium text-[var(--mn-muted-text)]">
+                      /q
+                    </span>
+                  </p>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
