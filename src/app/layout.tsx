@@ -22,6 +22,7 @@ const notoDevanagari = Noto_Sans_Devanagari({
   variable: "--font-noto-devanagari",
   subsets: ["devanagari", "latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const notoKannada = Noto_Sans_Kannada({
@@ -57,13 +58,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#245C43",
+  themeColor: "#23583E",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const fontVars = [
-    notoSans.variable,
     notoDevanagari.variable,
+    notoSans.variable,
     notoKannada.variable,
     notoMalayalam.variable,
     notoTamil.variable,
@@ -72,7 +73,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
   return (
     <html lang="hi" className={`${fontVars} h-full antialiased`}>
-      <body className="min-h-full bg-[var(--mn-background)] text-[var(--mn-dark-text)]">
+      <body
+        className={`${notoDevanagari.className} font-sans min-h-full bg-[var(--mn-background)] text-[var(--mn-dark-text)]`}
+      >
         <LocaleProvider>
           <TransactionProvider>
             <VoiceAgentProvider>{children}</VoiceAgentProvider>

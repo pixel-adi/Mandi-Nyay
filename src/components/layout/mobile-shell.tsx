@@ -52,7 +52,7 @@ export function MobileShell({
       {/* Top Bar */}
       <header
         className={cn(
-          "sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-3 transition-colors",
+          "fixed top-0 left-1/2 z-30 flex w-full max-w-md -translate-x-1/2 items-center justify-between gap-2 px-4 py-3 transition-colors",
           greenHeader
             ? "bg-[var(--mn-primary)] text-white"
             : "border-b border-[var(--mn-border)] bg-[var(--mn-background)]/95 backdrop-blur-xs"
@@ -164,7 +164,7 @@ export function MobileShell({
       </header>
 
       {/* Main Content */}
-      <main className={cn("flex-1", !hideNav && "pb-28")}>
+      <main className={cn("flex-1 pt-[68px]", !hideNav && "pb-28")}>
         {greenHeader ? children : <div className="px-4 py-4">{children}</div>}
       </main>
 

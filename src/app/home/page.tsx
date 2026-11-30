@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mic } from "lucide-react";
@@ -17,6 +17,8 @@ export default function FarmerHomePage() {
   const savedSales = useLocalSales();
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
   const recentTwo = savedSales.slice(0, 2);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const [activeCard, setActiveCard] = useState(0);
 
   const intentPills = [
     { href: "/voice", dot: "bg-[#245C43]", label: t.home.intentNewSale },
@@ -103,12 +105,21 @@ export default function FarmerHomePage() {
             </span>
           </div>
 
-          <div className="flex gap-3 overflow-x-auto pb-1">
+          <div
+            ref={carouselRef}
+            onScroll={() => {
+              const el = carouselRef.current;
+              if (!el) return;
+              const idx = Math.round(el.scrollLeft / 227);
+              setActiveCard(Math.min(promptCards.length - 1, Math.max(0, idx)));
+            }}
+            className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1"
+          >
             {promptCards.map((card, i) => (
               <Link
                 key={i}
                 href={card.href}
-                className="mn-neu-card flex min-w-[215px] max-w-[215px] flex-col justify-between gap-3 rounded-2xl border border-[var(--mn-border)]/80 p-3.5 transition-transform active:scale-[0.98]"
+                className="mn-neu-card flex min-w-[215px] max-w-[215px] snap-start flex-col justify-between gap-3 rounded-2xl border border-[var(--mn-border)]/80 p-3.5 transition-transform active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -124,6 +135,35 @@ export default function FarmerHomePage() {
                   {card.quote}
                 </p>
               </Link>
+            ))}
+          </div>
+
+          {/* Dotted Carousel Ticker */}
+          <div
+            className="flex items-center justify-center gap-1.5 pt-1"
+            role="tablist"
+            aria-label="Prompt card slides"
+          >
+            {promptCards.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={activeCard === i}
+                aria-label={`Slide ${i + 1}`}
+                onClick={() => {
+                  carouselRef.current?.scrollTo({
+                    left: i * 227,
+                    behavior: "smooth",
+                  });
+                  setActiveCard(i);
+                }}
+                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                  activeCard === i
+                    ? "w-5 bg-[var(--mn-primary)]"
+                    : "w-2 bg-[var(--mn-border)] hover:bg-[var(--mn-muted-text)]/50"
+                }`}
+              />
             ))}
           </div>
         </section>

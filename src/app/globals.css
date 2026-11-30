@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --mn-primary: #245C43;
-  --mn-primary-hover: #1D4B36;
-  --mn-soft-green: #E9F2E9;
-  --mn-background: #FAF8F2;
+  --mn-primary: #23583E;
+  --mn-primary-hover: #1B4631;
+  --mn-soft-green: #E5EFE2;
+  --mn-background: #FBF8EE;
   --mn-surface: #FFFFFF;
-  --mn-warm-accent: #E3A852;
-  --mn-warm-accent-soft: #FDF3E1;
-  --mn-dark-text: #25342C;
-  --mn-muted-text: #516158;
-  --mn-border: #D9E2DA;
+  --mn-warm-accent: #F2C14E;
+  --mn-warm-accent-soft: #FEF5DC;
+  --mn-dark-text: #213027;
+  --mn-muted-text: #55645B;
+  --mn-border: #E3DEC9;
   --mn-danger: #B83A2D;
   --mn-danger-soft: #FCECE9;
 }
@@ -29,7 +29,7 @@
   --color-danger: var(--mn-danger);
   --color-danger-soft: var(--mn-danger-soft);
 
-  --font-sans: var(--font-noto-sans), var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-noto-tamil), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-noto-devanagari), var(--font-noto-sans), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-noto-tamil), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
   --font-devanagari: var(--font-noto-devanagari), var(--font-noto-sans), sans-serif;
 }
 
@@ -38,8 +38,18 @@ body {
   background-color: var(--mn-background);
   color: var(--mn-dark-text);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Hide scrollbars cleanly for horizontal card carousels */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Minimum comfortable touch targets & focus rings for accessibility */

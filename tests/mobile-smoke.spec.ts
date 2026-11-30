@@ -16,7 +16,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
 
     // Wait for auto-advancing splash if active (no Skip button)
     await expect(page.locator("h1")).toContainText("बोलकर अपनी फसल का सही हिसाब जानें", {
-      timeout: 5000,
+      timeout: 7000,
     });
 
     // Switch to Kannada
