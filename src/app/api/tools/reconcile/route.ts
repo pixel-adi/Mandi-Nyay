@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { reconcileSale } from "@/finance/engine";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 import { WeightUnitSchema } from "@/finance/schemas";
 
 const CORS_HEADERS = {
@@ -99,9 +100,13 @@ export async function POST(req: NextRequest) {
       breakdown.outcome === "MISSING_INFORMATION" ||
       weightCutPct > 2;
 
+    const expStr = formatINRCompact(breakdown.expectedPayment);
+    const paidStr = formatINRCompact(breakdown.totalReceived);
+    const diffStr = formatINRCompact(breakdown.difference);
+
     const spokenSummary = shouldPromptReceiptPhoto
-      ? `For ${d.grossWeight} ${d.weightUnit} of ${d.cropName} at ₹${d.ratePerUnit}, gross value is ₹${breakdown.grossAmount} and net payable is ₹${breakdown.expectedPayment}. Received is ₹${breakdown.totalReceived}, so difference is ₹${breakdown.difference}. Please ask the farmer to upload their mandi parchi photo on screen to verify deductions.`
-      : `For ${d.grossWeight} ${d.weightUnit} of ${d.cropName} at ₹${d.ratePerUnit}, gross value is ₹${breakdown.grossAmount} and net payable is ₹${breakdown.expectedPayment}. Received ₹${breakdown.totalReceived} matches cleanly.`;
+      ? `Payable is ${expStr} and you received ${paidStr}, leaving ${diffStr} due. Ask the farmer to tap the Parchi camera button below to verify deductions.`
+      : `Payable is ${expStr} and ${paidStr} received matches cleanly.`;
 
     return NextResponse.json(
       {

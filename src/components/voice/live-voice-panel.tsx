@@ -5,12 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   ShieldCheck,
   MessageSquarePlus,
   Calculator,
   Camera,
   TrendingUp,
+  Volume2,
+  MessageSquare,
+  Plus,
+  Mic,
+  MicOff,
+  Square,
+  X,
 } from "lucide-react";
 import { VoiceAssistant } from "@/components/opensource/voice-assistant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +29,7 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { saveLocalSale } from "@/db/local-history";
 import { getRateHealthTier } from "@/lib/rates/mandi-rates";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 import { cn } from "@/lib/cn";
 
 export function LiveVoicePanel() {
@@ -29,14 +38,18 @@ export function LiveVoicePanel() {
   const { draft, setReconciliation, dispatchEvent } = useTransactionDraft();
   const [calculating, setCalculating] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
-  const [receiptMergedNote, setReceiptMergedNote] = useState<string | null>(
-    null
-  );
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
+  const [receiptMergedNote, setReceiptMergedNote] = useState<string | null>(null);
+  const [showChatsSheet, setShowChatsSheet] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
   const {
     state,
     audioLevel,
+    isMuted,
     transcripts,
+    savedChats,
+    activeChatId,
     errorMessage,
     isConfigured,
     liveBreakdown,
@@ -48,6 +61,9 @@ export function LiveVoicePanel() {
     startSession,
     stopSession,
     toggleMute,
+    startNewChat,
+    loadChat,
+    speakText,
     simulateUserTranscript,
   } = useVoiceAgent();
 
@@ -61,11 +77,11 @@ export function LiveVoicePanel() {
       navigator.vibrate?.(15);
       void startSession();
     }
-  }, [autoStartedRef, isConfigured, startSession, state]);
+  }, [isConfigured, startSession, state]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [transcripts.length]);
+  }, [transcripts.length, liveBreakdown, mandiRateContext, uploadedPreviewUrl]);
 
   const handleCalculateAndSave = useCallback(async () => {
     setCalculating(true);
@@ -123,6 +139,8 @@ export function LiveVoicePanel() {
   const handleInlineReceiptUpload = async (file: File) => {
     setUploadingReceipt(true);
     setReceiptMergedNote(null);
+    const localUrl = URL.createObjectURL(file);
+    setUploadedPreviewUrl(localUrl);
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -178,7 +196,7 @@ export function LiveVoicePanel() {
         setReceiptMergedNote(
           locale === "hi"
             ? "पर्ची के आंकड़े जुड़ गए हैं!"
-            : "Receipt details merged into draft!"
+            : "Receipt details merged into conversation!"
         );
       }
     } finally {
@@ -186,30 +204,23 @@ export function LiveVoicePanel() {
     }
   };
 
-  const calcSaveLabel = t.voice.actions.calcAndSave;
-
   const statusLabel = t.voice.states[state];
-
   const qtyDeduction = draft.deductions.find((d) => d.kind === "quantity");
   const moneyDeduction = draft.deductions.find((d) => d.kind !== "quantity");
   const firstPayment = draft.payments[0];
 
   const checklist = [
-    {
-      label: t.voice.checklistLabels.crop,
-      value: draft.cropName?.value,
-      confirmed: Boolean(draft.cropName?.confirmed),
-    },
+    { label: t.voice.checklistLabels.crop, value: draft.cropName?.value, confirmed: Boolean(draft.cropName?.confirmed) },
     {
       label: t.voice.checklistLabels.quantity,
-      value: draft.grossWeight
+      value: draft.grossWeight?.value
         ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
         : undefined,
       confirmed: Boolean(draft.grossWeight?.confirmed),
     },
     {
       label: t.voice.checklistLabels.rate,
-      value: draft.ratePerUnit
+      value: draft.ratePerUnit?.value
         ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
         : undefined,
       confirmed: Boolean(draft.ratePerUnit?.confirmed),
@@ -248,206 +259,378 @@ export function LiveVoicePanel() {
 
   const isConversing = transcripts.length > 0;
 
+  // Contextual quick-reply chips (Hick's Law: max 2-3 relevant chips)
+  const quickChips: string[] = [];
+  if (isConversing && !draft.ratePerUnit?.value) {
+    quickChips.push(locale === "hi" ? "₹2,400 के भाव से बेचा" : "Rate ₹2,400 per quintal");
+  }
+  if (isConversing && !firstPayment?.amount) {
+    quickChips.push(locale === "hi" ? "₹50,000 मिले" : "Received ₹50,000");
+  }
+
   return (
-    <div className="space-y-4">
-      {/* Explicit Mic Permission / Transparency Banner (compact when conversing) */}
+    <div className={isConversing ? "flex flex-1 flex-col min-h-0" : "space-y-4"}>
+      {/* INITIAL STATE (Before conversation starts) */}
       {!isConversing && (
-        <div className="flex items-center gap-2.5 rounded-2xl bg-[var(--mn-soft-green)] px-4 py-3 text-xs font-medium text-[var(--mn-dark-text)]">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
-          <span>{t.voice.micNotice}</span>
-        </div>
-      )}
-
-      {/* Preview Mode Notice if Sarvam env vars are not set */}
-      {isConfigured === false && (
-        <div className="rounded-2xl bg-[var(--mn-warm-accent-soft)] p-4 text-xs text-[var(--mn-dark-text)]">
-          <p className="font-bold">{t.voice.notConfiguredTitle}</p>
-          <p className="mt-1 leading-relaxed text-[var(--mn-muted-text)]">
-            {t.voice.notConfiguredDesc}
-          </p>
-        </div>
-      )}
-
-      {/* OpenSourceUI Voice Assistant Control */}
-      <VoiceAssistant
-        state={state}
-        audioLevel={audioLevel}
-        statusLabel={statusLabel}
-        startLabel={t.voice.actions.start}
-        stopLabel={t.voice.actions.stop}
-        muteLabel={t.voice.actions.mute}
-        unmuteLabel={t.voice.actions.unmute}
-        onStart={() => void startSession()}
-        onStop={() => void stopSession()}
-        onToggleMute={toggleMute}
-      />
-
-      {/* Error Banner */}
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-2xl bg-[var(--mn-danger-soft)] p-3.5 text-xs text-[var(--mn-danger)]"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      {/* PRIMARY FOCUS: Auto-Scrolling Live Conversation Stream (Bigger Readable Text) */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-sm font-bold">{t.voice.transcriptTitle}</CardTitle>
-          <Link
-            href="/review"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mn-primary)] hover:underline"
-          >
-            <span>{t.voice.actions.reviewDraft}</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {transcripts.length === 0 ? (
-            <div className="space-y-2 rounded-2xl bg-[var(--mn-background)] p-4 text-sm leading-relaxed text-[var(--mn-muted-text)]">
-              <p>{t.voice.transcriptEmpty}</p>
-              <p className="font-semibold text-[var(--mn-primary)]">{t.voice.promptHint}</p>
+        <>
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--mn-soft-green)] px-4 py-3 text-xs font-medium text-[var(--mn-dark-text)]">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+              <span className="truncate">{t.voice.micNotice}</span>
             </div>
-          ) : (
-            <ul className="max-h-72 space-y-3 overflow-y-auto pr-1">
-              {transcripts.map((entry) => (
-                <li
-                  key={entry.id}
-                  className={cn(
-                    "rounded-2xl px-4 py-3 text-base leading-relaxed",
-                    entry.role === "user"
-                      ? "ml-6 bg-[var(--mn-soft-green)] font-medium text-[var(--mn-dark-text)]"
-                      : "mr-4 bg-[var(--mn-background)] text-[var(--mn-dark-text)] shadow-xs"
-                  )}
-                >
-                  {entry.content}
-                </li>
-              ))}
-              <div ref={chatEndRef} />
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Live Gov Agmarknet Rate (3-tier color coded) + Live Calculation + Inline Parchi Prompt */}
-      {(mandiRateContext || liveBreakdown || shouldPromptReceiptPhoto) && (
-        <div className="space-y-3">
-          {mandiRateContext && (() => {
-            const rateTier =
-              typeof mandiRateContext.userRate === "number"
-                ? getRateHealthTier(
-                    mandiRateContext.userRate,
-                    mandiRateContext.modalPrice,
-                    mandiRateContext.mspFloor
-                  )
-                : null;
-            return (
-              <div
-                className={cn(
-                  "rounded-3xl p-4 text-sm shadow-xs",
-                  rateTier ? `${rateTier.bgClass} ${rateTier.textClass}` : "mn-tint-green text-[var(--mn-dark-text)]"
-                )}
+            {savedChats.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowChatsSheet(true)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[var(--mn-primary)] shadow-xs cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <TrendingUp className="h-4 w-4 shrink-0" />
-                    <span>
-                      {mandiRateContext.mandiName} • {mandiRateContext.commodity}
-                    </span>
-                  </div>
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                      rateTier ? rateTier.pillClass : "bg-white text-[var(--mn-primary)]"
-                    )}
-                  >
-                    {rateTier
-                      ? rateTier.tier === "good"
-                        ? "Good Rate"
-                        : rateTier.tier === "okayish"
-                          ? "Okayish"
-                          : "Low Rate"
-                      : mandiRateContext.source === "live_agmarknet"
-                        ? "Gov Agmarknet"
-                        : "Mandi Ref"}
-                  </span>
-                </div>
-                <p className="mt-1.5 font-semibold tabular-nums">
-                  Modal: ₹{mandiRateContext.modalPrice.toLocaleString("en-IN")}/q
-                  {mandiRateContext.mspFloor
-                    ? ` • MSP: ₹${mandiRateContext.mspFloor.toLocaleString("en-IN")}`
-                    : ""}
-                  {typeof mandiRateContext.rateDeltaVsModal === "number" && (
-                    <span className="ml-1.5 font-bold">
-                      ({mandiRateContext.rateDeltaVsModal >= 0 ? "+" : ""}₹
-                      {mandiRateContext.rateDeltaVsModal} vs yours)
-                    </span>
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>{savedChats.length}</span>
+              </button>
+            )}
+          </div>
+
+          {isConfigured === false && (
+            <div className="rounded-2xl bg-[var(--mn-warm-accent-soft)] p-4 text-xs text-[var(--mn-dark-text)]">
+              <p className="font-bold">{t.voice.notConfiguredTitle}</p>
+              <p className="mt-1 leading-relaxed text-[var(--mn-muted-text)]">
+                {t.voice.notConfiguredDesc}
+              </p>
+            </div>
+          )}
+
+          <VoiceAssistant
+            state={state}
+            audioLevel={audioLevel}
+            statusLabel={statusLabel}
+            startLabel={t.voice.actions.start}
+            stopLabel={t.voice.actions.stop}
+            muteLabel={t.voice.actions.mute}
+            unmuteLabel={t.voice.actions.unmute}
+            onStart={() => void startSession()}
+            onStop={() => void stopSession()}
+            onToggleMute={toggleMute}
+          />
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl bg-[var(--mn-danger-soft)] p-3.5 text-xs text-[var(--mn-danger)]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-bold text-[var(--mn-muted-text)]">
+                {t.voice.sampleTitle}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {t.voice.samples.map((phrase, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => simulateUserTranscript(phrase)}
+                  className="flex w-full items-start gap-2.5 rounded-2xl bg-[var(--mn-background)] p-3.5 text-left text-sm leading-relaxed text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]/40 cursor-pointer"
+                >
+                  <MessageSquarePlus className="mt-0.5 h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+                  <span>“{phrase}”</span>
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* FULL-SCREEN ACTIVE CHAT MODE */}
+      {isConversing && (
+        <>
+          {/* Compact Top Chat Bar */}
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-[var(--mn-surface)] px-3 py-2.5 shadow-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Link
+                href="/home"
+                aria-label="Back to home"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--mn-background)] text-[var(--mn-dark-text)]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={cn(
+                    "h-2.5 w-2.5 shrink-0 rounded-full",
+                    state === "listening"
+                      ? "bg-[#65B741] animate-pulse"
+                      : state === "speaking"
+                        ? "bg-[var(--mn-warm-accent)] animate-pulse"
+                        : "bg-[var(--mn-primary)]"
                   )}
+                />
+                <span className="truncate text-sm font-bold text-[var(--mn-dark-text)]">
+                  {statusLabel}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowChatsSheet(true)}
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[var(--mn-background)] px-2.5 text-xs font-bold text-[var(--mn-dark-text)] cursor-pointer"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>{savedChats.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadedPreviewUrl(null);
+                  setReceiptMergedNote(null);
+                  startNewChat();
+                }}
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{locale === "hi" ? "नया" : "New"}</span>
+              </button>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-2 flex items-start gap-2 rounded-2xl bg-[var(--mn-danger-soft)] p-3 text-xs text-[var(--mn-danger)]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Auto-Scrolling Chat Stream with All Cards Embedded Inside */}
+          <div className="flex-1 overflow-y-auto space-y-3 pr-0.5 pb-3">
+            {transcripts.length === 0 ? (
+              <div className="rounded-3xl bg-[var(--mn-surface)] p-5 text-base leading-relaxed text-[var(--mn-muted-text)] shadow-xs">
+                <p>{t.voice.transcriptEmpty}</p>
+                <p className="mt-2 font-semibold text-[var(--mn-primary)]">
+                  {t.voice.promptHint}
                 </p>
               </div>
-            );
-          })()}
+            ) : (
+              <ul className="space-y-3">
+                {transcripts.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className={cn(
+                      "rounded-3xl px-4 py-3 text-base leading-relaxed",
+                      entry.role === "user"
+                        ? "ml-6 bg-[var(--mn-soft-green)] font-medium text-[var(--mn-dark-text)]"
+                        : "mr-4 bg-[var(--mn-surface)] text-[var(--mn-dark-text)] shadow-xs"
+                    )}
+                  >
+                    <p>{entry.content}</p>
+                    {entry.role === "assistant" && (
+                      <button
+                        type="button"
+                        onClick={() => speakText(entry.content)}
+                        aria-label="Replay audio"
+                        className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--mn-background)] px-2.5 py-1 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>{locale === "hi" ? "सुनें" : "Listen"}</span>
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
 
-          {liveBreakdown && (
-            <div className="mn-neu-card rounded-3xl p-4 text-sm space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[var(--mn-dark-text)]">
-                  {locale === "hi" ? "लाइव हिसाब" : "Live Calculation"}
-                </span>
-                {weightCutPct > 2 && (
-                  <span className="rounded-full bg-[var(--mn-danger-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-danger)]">
-                    {weightCutPct}% cut (&gt;2%)
+            {/* Embedded Agmarknet Market Rate Card */}
+            {mandiRateContext && (() => {
+              const rateTier =
+                typeof mandiRateContext.userRate === "number"
+                  ? getRateHealthTier(
+                      mandiRateContext.userRate,
+                      mandiRateContext.modalPrice,
+                      mandiRateContext.mspFloor
+                    )
+                  : null;
+              return (
+                <div
+                  className={cn(
+                    "mr-4 rounded-3xl p-4 text-sm shadow-xs",
+                    rateTier
+                      ? `${rateTier.bgClass} ${rateTier.textClass}`
+                      : "mn-tint-green text-[var(--mn-dark-text)]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <TrendingUp className="h-4 w-4 shrink-0" />
+                      <span>
+                        {mandiRateContext.mandiName} • {mandiRateContext.commodity}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-xs font-bold",
+                        rateTier
+                          ? rateTier.pillClass
+                          : "bg-white text-[var(--mn-primary)]"
+                      )}
+                    >
+                      {rateTier
+                        ? rateTier.tier === "good"
+                          ? "Good"
+                          : rateTier.tier === "okayish"
+                            ? "Okayish"
+                            : "Low"
+                        : "Gov Rate"}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-semibold tabular-nums">
+                    Modal: {formatINRCompact(mandiRateContext.modalPrice)}/q
+                    {mandiRateContext.mspFloor
+                      ? ` • MSP: ${formatINRCompact(mandiRateContext.mspFloor)}`
+                      : ""}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* Embedded Live Calculation Card (Decimal-Free INR) */}
+            {liveBreakdown && (
+              <div className="mr-4 rounded-3xl bg-[var(--mn-surface)] p-4 text-sm shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[var(--mn-dark-text)]">
+                    {locale === "hi" ? "लाइव हिसाब" : "Live Calculation"}
                   </span>
-                )}
+                  {weightCutPct > 2 && (
+                    <span className="rounded-full bg-[var(--mn-danger-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--mn-danger)]">
+                      {weightCutPct}% cut (&gt;2%)
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-3 text-center tabular-nums">
+                  <div>
+                    <p className="text-xs text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "मिलने थे" : "Payable"}
+                    </p>
+                    <p className="text-base font-extrabold text-[var(--mn-primary)]">
+                      {formatINRCompact(liveBreakdown.expectedPayment)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "मिले" : "Paid"}
+                    </p>
+                    <p className="text-base font-extrabold text-[var(--mn-dark-text)]">
+                      {formatINRCompact(liveBreakdown.totalReceived)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "अंतर" : "Diff"}
+                    </p>
+                    <p className="text-base font-extrabold text-[var(--mn-danger)]">
+                      {formatINRCompact(liveBreakdown.difference)}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-3 text-center tabular-nums">
-                <div>
-                  <p className="text-[11px] text-[var(--mn-muted-text)]">
-                    {locale === "hi" ? "मिलने थे" : "Payable"}
-                  </p>
-                  <p className="text-base font-extrabold text-[var(--mn-primary)]">
-                    ₹{liveBreakdown.expectedPayment}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[var(--mn-muted-text)]">
-                    {locale === "hi" ? "मिले" : "Paid"}
-                  </p>
-                  <p className="text-base font-extrabold text-[var(--mn-dark-text)]">
-                    ₹{liveBreakdown.totalReceived}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[var(--mn-muted-text)]">
-                    {locale === "hi" ? "अंतर" : "Diff"}
-                  </p>
-                  <p className="text-base font-extrabold text-[var(--mn-danger)]">
-                    ₹{liveBreakdown.difference}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+            )}
 
-          {shouldPromptReceiptPhoto && (
-            <div className="mn-tint-amber rounded-3xl p-4 text-sm space-y-2.5">
-              <p className="font-bold text-[#6E470C]">
-                {locale === "hi"
-                  ? "पर्ची की फ़ोटो अपलोड करें (कटौती जांचने के लिए)"
-                  : "Upload Mandi Parchi Photo (to verify deductions)"}
-              </p>
-              <label className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--mn-primary)] shadow-xs cursor-pointer hover:bg-[var(--mn-soft-green)]/30">
+            {/* Embedded Uploaded Parchi Preview Thumbnail */}
+            {uploadedPreviewUrl && (
+              <div className="ml-6 flex items-center gap-3 rounded-3xl bg-[var(--mn-surface)] p-3 shadow-xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={uploadedPreviewUrl}
+                  alt="Uploaded mandi parchi"
+                  className="h-14 w-14 rounded-2xl object-cover"
+                />
+                <div className="min-w-0 text-xs">
+                  <p className="font-bold text-[var(--mn-dark-text)]">
+                    {uploadingReceipt
+                      ? locale === "hi"
+                        ? "पर्ची पढ़ रहा है..."
+                        : "Reading parchi..."
+                      : receiptMergedNote ?? "Parchi Uploaded"}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Embedded Captured Details Card (accessible inside scroll flow) */}
+            {filledCount > 0 && (
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-bold text-[var(--mn-primary)]">
+                    {t.voice.capturedTitle}
+                  </CardTitle>
+                  <span className="rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-xs font-bold text-[var(--mn-primary)]">
+                    {filledCount} / 6
+                  </span>
+                </CardHeader>
+                <CardContent className="space-y-1.5">
+                  <div className="divide-y divide-black/[0.05]">
+                    {checklist.map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex min-h-9 items-center justify-between gap-2 py-1 text-xs"
+                      >
+                        <span className="text-[var(--mn-muted-text)]">{row.label}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold tabular-nums text-[var(--mn-dark-text)]">
+                            {row.value ?? "—"}
+                          </span>
+                          {row.value && (
+                            <ProvenanceBadge
+                              kind={row.confirmed ? "confirmed" : "heard"}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* FIXED BOTTOM VOICE ACTION DOCK */}
+          <div className="mt-auto space-y-2 border-t border-black/[0.05] bg-[var(--mn-background)] pt-2.5 pb-1">
+            {quickChips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {quickChips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => simulateUserTranscript(chip)}
+                    className="rounded-full bg-[var(--mn-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--mn-primary)] shadow-xs cursor-pointer hover:bg-[var(--mn-soft-green)]"
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              {/* Always-Accessible Camera / Upload Parchi Button */}
+              <label
+                className={cn(
+                  "inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold shadow-xs cursor-pointer",
+                  shouldPromptReceiptPhoto
+                    ? "bg-[var(--mn-warm-accent)] text-[var(--mn-dark-text)] ring-2 ring-[var(--mn-warm-accent)]/50 animate-pulse"
+                    : "bg-[var(--mn-surface)] text-[var(--mn-primary)]"
+                )}
+              >
                 <Camera className="h-4 w-4" />
-                <span>
-                  {uploadingReceipt
-                    ? "..."
-                    : locale === "hi"
-                      ? "पर्ची की फ़ोटो चुनें / खींचें"
-                      : "Capture / Upload Parchi"}
-                </span>
+                <span>{uploadingReceipt ? "..." : locale === "hi" ? "पर्ची" : "Parchi"}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -459,104 +642,126 @@ export function LiveVoicePanel() {
                   }}
                 />
               </label>
-              {receiptMergedNote && (
-                <p className="font-semibold text-[var(--mn-primary)]">
-                  ✓ {receiptMergedNote}
-                </p>
+
+              {/* Mic Mute / Start-Stop */}
+              {state === "disconnected" ? (
+                <button
+                  type="button"
+                  onClick={() => void startSession()}
+                  className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[var(--mn-soft-green)] px-3.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
+                >
+                  <Mic className="h-4 w-4" />
+                  <span>{locale === "hi" ? "बोलें" : "Mic"}</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    aria-label={isMuted ? t.voice.actions.unmute : t.voice.actions.mute}
+                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-surface)] text-[var(--mn-dark-text)] shadow-xs cursor-pointer"
+                  >
+                    {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[var(--mn-primary)]" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void stopSession()}
+                    aria-label={t.voice.actions.stop}
+                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-danger-soft)] text-[var(--mn-danger)] cursor-pointer"
+                  >
+                    <Square className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+
+              {/* Primary Save / Reconcile CTA */}
+              {filledCount > 0 ? (
+                <Button
+                  type="button"
+                  size="default"
+                  disabled={calculating}
+                  onClick={() => {
+                    confirmAllCaptured();
+                    void handleCalculateAndSave();
+                  }}
+                  className="min-h-12 flex-1 rounded-2xl"
+                >
+                  <Calculator className="h-4 w-4" />
+                  <span className="truncate">
+                    {calculating ? "..." : t.voice.actions.calcAndSave}
+                  </span>
+                </Button>
+              ) : (
+                <Link
+                  href="/review"
+                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--mn-surface)] px-3 text-xs font-bold text-[var(--mn-dark-text)] shadow-xs"
+                >
+                  <span>{t.voice.actions.reviewDraft}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        </>
       )}
 
-      {/* Captured Details Summary & Save CTA (shown only once fields exist) */}
-      {filledCount > 0 && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-bold text-[var(--mn-primary)]">
-              {t.voice.capturedTitle}
-            </CardTitle>
-            <span className="rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
-              {filledCount} / 6
-            </span>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="divide-y divide-black/[0.05]">
-              {checklist.map((row) => (
-                <div
-                  key={row.label}
-                  className="flex min-h-9 items-center justify-between gap-2 py-1.5 text-xs"
-                >
-                  <span className="text-[var(--mn-muted-text)]">{row.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span
+      {/* PAST CHATS DRAWER / SHEET */}
+      {showChatsSheet && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Saved voice chats"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[1px]"
+          onClick={() => setShowChatsSheet(false)}
+        >
+          <div
+            className="w-full max-w-[412px] rounded-t-3xl bg-[var(--mn-surface)] p-5 pb-7 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-[var(--mn-dark-text)]">
+                {locale === "hi" ? "पुरानी बातचीत" : "Saved Conversations"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowChatsSheet(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--mn-background)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {savedChats.length === 0 ? (
+              <p className="py-4 text-center text-sm text-[var(--mn-muted-text)]">
+                {locale === "hi" ? "अभी कोई पुरानी बातचीत नहीं है।" : "No saved chats yet."}
+              </p>
+            ) : (
+              <ul className="max-h-72 space-y-2 overflow-y-auto">
+                {savedChats.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        loadChat(c.id);
+                        setShowChatsSheet(false);
+                      }}
                       className={cn(
-                        "font-semibold tabular-nums",
-                        row.value
-                          ? "text-[var(--mn-dark-text)]"
-                          : "text-[var(--mn-muted-text)]/50"
+                        "flex w-full items-center justify-between rounded-2xl p-3.5 text-left cursor-pointer",
+                        c.id === activeChatId
+                          ? "bg-[var(--mn-soft-green)] font-bold text-[var(--mn-primary)]"
+                          : "bg-[var(--mn-background)] text-[var(--mn-dark-text)]"
                       )}
                     >
-                      {row.value ?? "—"}
-                    </span>
-                    {row.value && (
-                      <ProvenanceBadge
-                        kind={row.confirmed ? "confirmed" : "heard"}
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <Button
-                type="button"
-                size="default"
-                disabled={calculating}
-                onClick={() => {
-                  confirmAllCaptured();
-                  void handleCalculateAndSave();
-                }}
-                className="w-full"
-              >
-                <Calculator className="h-4 w-4" />
-                <span>{calculating ? "..." : calcSaveLabel}</span>
-              </Button>
-              <Link
-                href="/review"
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-[var(--mn-background)] px-3 py-2 text-xs font-semibold text-[var(--mn-dark-text)]"
-              >
-                <span>{t.voice.actions.reviewDraft}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Sample Voice Phrases — Hidden during active conversation to keep UI clean */}
-      {!isConversing && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-bold text-[var(--mn-muted-text)]">
-              {t.voice.sampleTitle}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {t.voice.samples.map((phrase, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => simulateUserTranscript(phrase)}
-                className="flex w-full items-start gap-2.5 rounded-2xl bg-[var(--mn-background)] p-3.5 text-left text-sm leading-relaxed text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]/40 cursor-pointer"
-              >
-                <MessageSquarePlus className="mt-0.5 h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
-                <span>“{phrase}”</span>
-              </button>
-            ))}
-          </CardContent>
-        </Card>
+                      <span className="truncate text-sm">{c.title}</span>
+                      <span className="shrink-0 text-xs text-[var(--mn-muted-text)]">
+                        {c.transcripts.length} msgs
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

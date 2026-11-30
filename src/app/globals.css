@@ -31,6 +31,20 @@
 
   --font-sans: var(--font-noto-devanagari), var(--font-noto-sans), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-noto-tamil), var(--font-noto-bengali), system-ui, -apple-system, sans-serif;
   --font-devanagari: var(--font-noto-devanagari), var(--font-noto-sans), sans-serif;
+
+  /* Golden Ratio (1.618) & 14px-floor harmonic mobile type scale */
+  --text-xs: 0.875rem;      /* 14px — minimum readable UI label */
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;     /* 15px — comfortable mobile body */
+  --text-sm--line-height: 1.55;
+  --text-base: 1rem;        /* 16px — primary chat & cards */
+  --text-base--line-height: 1.6;
+  --text-lg: 1.25rem;       /* 20px — card headings */
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.618rem;      /* ~26px — screen titles (phi) */
+  --text-xl--line-height: 1.3;
+  --text-2xl: 2.05rem;      /* ~33px — hero display */
+  --text-2xl--line-height: 1.2;
 }
 
 html,
@@ -38,6 +52,8 @@ body {
   background-color: var(--mn-background);
   color: var(--mn-dark-text);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
 }

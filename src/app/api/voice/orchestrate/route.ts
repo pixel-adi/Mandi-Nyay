@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { reconcileSale } from "@/finance/engine";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 
 type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
 import { isSupportedLocale, type Locale } from "@/lib/i18n/dictionaries";
@@ -100,25 +101,29 @@ function buildAssistantReply(
   const parts: string[] = [];
 
   if (rateCtx) {
+    const modalStr = formatINRCompact(rateCtx.modalPrice);
     if (isHi) {
       parts.push(
-        `${rateCtx.mandiName} में ${rateCtx.commodity} का आज का मुख्य भाव ₹${rateCtx.modalPrice.toLocaleString("en-IN")}/क्विंटल है।`
+        `${rateCtx.mandiName} में ${rateCtx.commodity} आज ${modalStr}/क्विंटल चल रहा है।`
       );
     } else {
       parts.push(
-        `Today's ${rateCtx.mandiName} ${rateCtx.commodity} modal rate is ₹${rateCtx.modalPrice.toLocaleString("en-IN")}/q.`
+        `${rateCtx.mandiName} ${rateCtx.commodity} is ${modalStr}/q today.`
       );
     }
   }
 
   if (breakdown) {
+    const exp = formatINRCompact(breakdown.expectedPayment);
+    const paid = formatINRCompact(breakdown.totalReceived);
+    const diff = formatINRCompact(breakdown.difference);
     if (isHi) {
       parts.push(
-        `कुल उपज ₹${breakdown.grossAmount}, सही भुगतान ₹${breakdown.expectedPayment} बनते हैं (मिले ₹${breakdown.totalReceived})। अंतर: ₹${breakdown.difference}।`
+        `आपके ${exp} बनते हैं और ${paid} मिले — अभी ${diff} बाकी हैं।`
       );
     } else {
       parts.push(
-        `Gross ₹${breakdown.grossAmount}, net payable ₹${breakdown.expectedPayment}, received ₹${breakdown.totalReceived} (difference ₹${breakdown.difference}).`
+        `Payable is ${exp}, received ${paid} — ${diff} is still due.`
       );
     }
   }
@@ -126,8 +131,8 @@ function buildAssistantReply(
   if (shouldPromptPhoto) {
     parts.push(
       isHi
-        ? "कटौती या अंतर की पक्की जांच के लिए कृपया मंडी की पर्ची की फ़ोटो नीचे अपलोड करें।"
-        : "To verify cuts or shortfall, please upload a photo of your mandi parchi below."
+        ? "पक्का करने के लिए नीचे कैमरा बटन से पर्ची की फ़ोटो डाल दें।"
+        : "Tap the camera button below to upload your parchi."
     );
   }
 

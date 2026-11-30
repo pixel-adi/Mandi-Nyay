@@ -15,11 +15,22 @@ import type {
   VoiceSessionState,
 } from "./types";
 
+export interface SavedVoiceChat {
+  id: string;
+  title: string;
+  updatedAt: string;
+  transcripts: TranscriptEntry[];
+}
+
+const VOICE_CHATS_KEY = "mandi_nyay_voice_chats_v1";
+
 interface VoiceContextValue {
   state: VoiceSessionState;
   audioLevel: number;
   isMuted: boolean;
   transcripts: TranscriptEntry[];
+  savedChats: SavedVoiceChat[];
+  activeChatId: string;
   errorMessage: string | null;
   isConfigured: boolean | null;
   liveBreakdown: ReconciliationBreakdown | null;
@@ -33,6 +44,9 @@ interface VoiceContextValue {
   stopSession: () => Promise<void>;
   toggleMute: () => void;
   clearTranscripts: () => void;
+  startNewChat: () => void;
+  loadChat: (chatId: string) => void;
+  speakText: (text: string) => void;
   simulateUserTranscript: (content: string) => void;
 }
 
@@ -43,6 +57,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [audioLevel, setAudioLevel] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
+  const [savedChats, setSavedChats] = useState<SavedVoiceChat[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string>("chat_current");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
 
@@ -239,6 +255,48 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setState(nextMuted ? "muted" : "listening");
   }, []);
 
+  useEffect(() => {
+    const tId = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(VOICE_CHATS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SavedVoiceChat[];
+          if (Array.isArray(parsed)) setSavedChats(parsed);
+        }
+        setActiveChatId(`chat_${Date.now()}`);
+      } catch {
+        // Ignore storage errors
+      }
+    }, 0);
+    return () => window.clearTimeout(tId);
+  }, []);
+
+  useEffect(() => {
+    if (transcripts.length === 0 || activeChatId === "chat_current") return;
+    const firstUser = transcripts.find((t) => t.role === "user")?.content;
+    const title = firstUser
+      ? firstUser.slice(0, 42) + (firstUser.length > 42 ? "…" : "")
+      : "Voice Hisaab";
+    const entry: SavedVoiceChat = {
+      id: activeChatId,
+      title,
+      updatedAt: new Date().toISOString(),
+      transcripts,
+    };
+    const tId = window.setTimeout(() => {
+      setSavedChats((prev) => {
+        const next = [entry, ...prev.filter((c) => c.id !== activeChatId)].slice(0, 15);
+        try {
+          window.localStorage.setItem(VOICE_CHATS_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore quota errors
+        }
+        return next;
+      });
+    }, 0);
+    return () => window.clearTimeout(tId);
+  }, [transcripts, activeChatId]);
+
   const clearTranscripts = useCallback(() => {
     setTranscripts([]);
     setLiveBreakdown(null);
@@ -248,6 +306,34 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setLatestAssistantReply(null);
     setAutoSaveRequested(false);
   }, []);
+
+  const startNewChat = useCallback(() => {
+    clearTranscripts();
+    setActiveChatId(`chat_${Date.now()}`);
+  }, [clearTranscripts]);
+
+  const loadChat = useCallback(
+    (chatId: string) => {
+      const target = savedChats.find((c) => c.id === chatId);
+      if (!target) return;
+      clearTranscripts();
+      setActiveChatId(target.id);
+      setTranscripts(target.transcripts);
+    },
+    [clearTranscripts, savedChats]
+  );
+
+  const speakText = useCallback(
+    (text: string) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+      u.rate = 0.95;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    },
+    [locale]
+  );
 
   const clearAutoSaveFlag = useCallback(() => {
     setAutoSaveRequested(false);
@@ -267,6 +353,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         audioLevel,
         isMuted,
         transcripts,
+        savedChats,
+        activeChatId,
         errorMessage,
         isConfigured,
         liveBreakdown,
@@ -280,6 +368,9 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         stopSession,
         toggleMute,
         clearTranscripts,
+        startNewChat,
+        loadChat,
+        speakText,
         simulateUserTranscript,
       }}
     >

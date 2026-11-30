@@ -18,6 +18,7 @@ import {
 import { useLocalSales } from "@/db/use-local-sales";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { cn } from "@/lib/cn";
 
@@ -40,13 +41,18 @@ export default function HistoryPage() {
   const totals = useMemo(() => {
     let expected = new Decimal(0);
     let received = new Decimal(0);
+    let caught = new Decimal(0);
     for (const s of filtered) {
       expected = expected.plus(s.breakdown.expectedPayment || 0);
       received = received.plus(s.breakdown.totalReceived || 0);
+      if (s.breakdown.outcome === "UNEXPLAINED_SHORTFALL") {
+        caught = caught.plus(s.breakdown.difference || 0);
+      }
     }
     return {
       expected: expected.toNumber().toLocaleString("en-IN"),
       received: received.toNumber().toLocaleString("en-IN"),
+      caught: formatINRCompact(caught.toNumber()),
     };
   }, [filtered]);
 
@@ -181,6 +187,16 @@ export default function HistoryPage() {
             </div>
           </CardContent>
         </Card>
+
+        <div className="flex items-center justify-between rounded-2xl bg-[var(--mn-warm-accent-soft)] px-4 py-2.5 text-xs font-bold text-[#6E470C]">
+          <span>
+            {locale === "hi" ? "पकड़े गए अंतर" : "Shortfalls Caught"}:{" "}
+            {totals.caught}
+          </span>
+          <span>
+            {filtered.length} {locale === "hi" ? "पर्चियाँ" : "Receipts"}
+          </span>
+        </div>
 
         {/* Easy Filter Chips */}
         <div className="space-y-2">
