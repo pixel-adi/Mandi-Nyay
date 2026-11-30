@@ -200,6 +200,20 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           },
           onTranscript: appendTranscript,
           onAudioLevel: setAudioLevel,
+          onServerEvent: (ev) => {
+            const raw = ev as unknown as Record<string, unknown>;
+            const evType = String(raw.type ?? raw.event_type ?? "");
+            if (evType.includes("tool_call")) {
+              const payloadStr = JSON.stringify(raw).toLowerCase();
+              if (
+                payloadStr.includes("parchi") ||
+                payloadStr.includes("receipt") ||
+                payloadStr.includes("shortfall")
+              ) {
+                setShouldPromptReceiptPhoto(true);
+              }
+            }
+          },
           onError: (msg) => setErrorMessage(msg),
         }
       );
