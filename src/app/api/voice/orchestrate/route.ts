@@ -174,6 +174,7 @@ function buildAssistantReply(params: {
   locale: Locale;
   breakdown: ReconciliationBreakdown | null;
   rateCtx: VoiceMandiRateContext | null;
+  announceRate: boolean;
   shouldPromptPhoto: boolean;
   unitConversion: VoiceUnitConversionResult | null;
   partialCropName?: string;
@@ -192,7 +193,7 @@ function buildAssistantReply(params: {
     );
   }
 
-  if (params.rateCtx) {
+  if (params.rateCtx && params.announceRate) {
     parts.push(
       copy.rateLine(
         params.rateCtx.mandiName,
@@ -200,14 +201,19 @@ function buildAssistantReply(params: {
         formatINRCompact(params.rateCtx.modalPrice)
       )
     );
-    if (params.rateCtx.belowMsp && params.rateCtx.mspFloor && params.rateCtx.mspGapPerQuintal) {
-      parts.push(
-        copy.belowMspLine(
-          formatINRCompact(params.rateCtx.mspGapPerQuintal),
-          formatINRCompact(params.rateCtx.mspFloor)
-        )
-      );
-    }
+  }
+
+  if (
+    params.rateCtx?.belowMsp &&
+    params.rateCtx.mspFloor &&
+    params.rateCtx.mspGapPerQuintal
+  ) {
+    parts.push(
+      copy.belowMspLine(
+        formatINRCompact(params.rateCtx.mspGapPerQuintal),
+        formatINRCompact(params.rateCtx.mspFloor)
+      )
+    );
   }
 
   if (params.breakdown) {
@@ -350,10 +356,17 @@ export async function POST(req: NextRequest) {
       weightCutPct > 2 ||
       apmcAlerts.length > 0;
 
+    const cropIntroducedThisTurn = events.some(
+      (ev) => ev.type === "SALE_FIELD_UPDATED" && ev.field === "cropName"
+    );
+    const announceRate =
+      cropIntroducedThisTurn || detectedIntent === "check_rates";
+
     const assistantReply = buildAssistantReply({
       locale,
       breakdown: liveBreakdown,
       rateCtx: mandiRateContext,
+      announceRate,
       shouldPromptPhoto: shouldPromptReceiptPhoto,
       unitConversion,
       partialCropName: cropName,

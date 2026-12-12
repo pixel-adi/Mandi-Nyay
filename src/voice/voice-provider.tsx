@@ -95,6 +95,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const isLiveSarvamRef = useRef(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const isSpeakingFallbackRef = useRef(false);
 
   const [liveBreakdown, setLiveBreakdown] =
     useState<ReconciliationBreakdown | null>(null);
@@ -112,13 +113,35 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [autoSaveRequested, setAutoSaveRequested] = useState(false);
   const [showBuyerRequested, setShowBuyerRequested] = useState(false);
 
+  const stopFallbackAudio = useCallback(() => {
+    isSpeakingFallbackRef.current = false;
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
   const speakText = useCallback(
     (text: string) => {
       if (typeof window === "undefined") return;
-      if (audioElRef.current) {
-        audioElRef.current.pause();
-        audioElRef.current = null;
+      // Never talk over an active Sarvam Samvaad voice call
+      if (isLiveSarvamRef.current) return;
+
+      stopFallbackAudio();
+      isSpeakingFallbackRef.current = true;
+      // Pause browser mic while speaking so speaker output never loops back into STT
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore if already stopped
       }
+
+      const finishSpeaking = () => {
+        isSpeakingFallbackRef.current = false;
+      };
 
       fetch("/api/sarvam/tts", {
         method: "POST",
@@ -127,33 +150,43 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       })
         .then((res) => res.json())
         .then((data: { audioBase64?: string; fallback?: boolean }) => {
+          if (isLiveSarvamRef.current) {
+            finishSpeaking();
+            return;
+          }
           if (data.audioBase64 && !data.fallback) {
             const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
             audioElRef.current = audio;
-            void audio.play().catch(() => {
-              // Fallback below if autoplay blocked
-            });
+            audio.onended = finishSpeaking;
+            audio.onerror = finishSpeaking;
+            void audio.play().catch(finishSpeaking);
             return;
           }
           if ("speechSynthesis" in window) {
             const u = new SpeechSynthesisUtterance(text);
             u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
             u.rate = 0.95;
-            window.speechSynthesis.cancel();
+            u.onend = finishSpeaking;
+            u.onerror = finishSpeaking;
             window.speechSynthesis.speak(u);
+          } else {
+            finishSpeaking();
           }
         })
         .catch(() => {
-          if ("speechSynthesis" in window) {
+          if (!isLiveSarvamRef.current && "speechSynthesis" in window) {
             const u = new SpeechSynthesisUtterance(text);
             u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
             u.rate = 0.95;
-            window.speechSynthesis.cancel();
+            u.onend = finishSpeaking;
+            u.onerror = finishSpeaking;
             window.speechSynthesis.speak(u);
+          } else {
+            finishSpeaking();
           }
         });
     },
-    [locale]
+    [locale, stopFallbackAudio]
   );
 
   useEffect(() => {
@@ -324,6 +357,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
 
   const startSession = useCallback(async () => {
     setErrorMessage(null);
+    stopFallbackAudio();
     setState("connecting");
 
     try {
@@ -400,17 +434,18 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         err instanceof Error ? err.message : "Failed to initialize voice session."
       );
     }
-  }, [appendTranscript, startBrowserMicFallback]);
+  }, [appendTranscript, startBrowserMicFallback, stopFallbackAudio]);
 
   const stopSession = useCallback(async () => {
     isLiveSarvamRef.current = false;
     setUsingFallbackMic(false);
+    stopFallbackAudio();
     recognitionRef.current?.stop();
     await adapterRef.current?.stop();
     setIsMuted(false);
     setAudioLevel(0);
     setState("disconnected");
-  }, []);
+  }, [stopFallbackAudio]);
 
   const toggleMute = useCallback(() => {
     if (!adapterRef.current) return;
