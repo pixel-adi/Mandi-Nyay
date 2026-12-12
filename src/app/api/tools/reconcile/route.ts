@@ -40,18 +40,35 @@ const SarvamReconcileToolSchema = z.object({
   cropName: z
     .union([z.string(), z.null(), z.undefined()])
     .transform((v) => (v && v.trim() ? v.trim() : "Crop Sale")),
-  grossWeight: FlexibleNumber.refine((v) => v !== undefined && Number(v) > 0, {
-    message: "grossWeight must be a positive number",
-  }),
+  grossWeight: FlexibleNumber.optional(),
   weightUnit: z.unknown().transform(normalizeUnit),
-  ratePerUnit: FlexibleNumber.refine((v) => v !== undefined && Number(v) > 0, {
-    message: "ratePerUnit must be a positive number",
-  }),
+  ratePerUnit: FlexibleNumber.optional(),
   rateUnit: z.unknown().transform(normalizeUnit),
   weightCutKg: FlexibleNumber.optional(),
   monetaryDeductionsRupees: FlexibleNumber.optional(),
   amountReceived: FlexibleNumber.optional(),
 });
+
+function unwrapPayload(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object") return {};
+  const obj = raw as Record<string, unknown>;
+  for (const key of ["arguments", "parameters", "input", "body", "data"]) {
+    const nested = obj[key];
+    if (typeof nested === "string") {
+      try {
+        const parsed = JSON.parse(nested) as unknown;
+        if (parsed && typeof parsed === "object") {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Ignore non-JSON nested string
+      }
+    } else if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      return nested as Record<string, unknown>;
+    }
+  }
+  return obj;
+}
 
 /**
  * Sarvam Cloud Agent Tool: POST /api/tools/reconcile
@@ -59,33 +76,65 @@ const SarvamReconcileToolSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
-    const rawJson = (await req.json()) as Record<string, unknown>;
+    const rawBody = await req.json().catch(() => ({}));
+    const rawJson = unwrapPayload(rawBody);
+    const { searchParams } = new URL(req.url);
+
+    const pick = (...keys: string[]): unknown => {
+      for (const k of keys) {
+        if (rawJson[k] !== undefined) return rawJson[k];
+      }
+      for (const k of keys) {
+        const qp = searchParams.get(k);
+        if (qp !== null) return qp;
+      }
+      return undefined;
+    };
+
     const normalizedInput = {
-      cropName: rawJson.cropName ?? rawJson.crop_name ?? rawJson.crop,
-      grossWeight: rawJson.grossWeight ?? rawJson.gross_weight,
-      weightUnit: rawJson.weightUnit ?? rawJson.weight_unit,
-      ratePerUnit: rawJson.ratePerUnit ?? rawJson.rate_per_unit ?? rawJson.rate,
-      rateUnit: rawJson.rateUnit ?? rawJson.rate_unit ?? rawJson.weightUnit ?? rawJson.weight_unit,
-      weightCutKg: rawJson.weightCutKg ?? rawJson.weight_cut_kg,
-      monetaryDeductionsRupees:
-        rawJson.monetaryDeductionsRupees ??
-        rawJson.monetary_deductions_rupees ??
-        rawJson.deductions,
-      amountReceived: rawJson.amountReceived ?? rawJson.amount_received,
+      cropName: pick("cropName", "crop_name", "crop"),
+      grossWeight: pick("grossWeight", "gross_weight", "weight", "quantity", "qty"),
+      weightUnit: pick("weightUnit", "weight_unit", "unit"),
+      ratePerUnit: pick("ratePerUnit", "rate_per_unit", "rate", "price", "price_per_unit"),
+      rateUnit: pick("rateUnit", "rate_unit", "weightUnit", "weight_unit", "unit"),
+      weightCutKg: pick("weightCutKg", "weight_cut_kg", "kadta", "weightCut"),
+      monetaryDeductionsRupees: pick(
+        "monetaryDeductionsRupees",
+        "monetary_deductions_rupees",
+        "deductions",
+        "transport"
+      ),
+      amountReceived: pick("amountReceived", "amount_received", "paid", "received"),
     };
 
     const parsed = SarvamReconcileToolSchema.safeParse(normalizedInput);
     if (!parsed.success) {
       return NextResponse.json(
-        {
-          error: "Invalid reconcile tool input.",
-          details: parsed.error.flatten().fieldErrors,
-        },
+        { error: "Invalid reconcile tool input.", details: parsed.error.flatten().fieldErrors },
         { status: 400, headers: CORS_HEADERS }
       );
     }
 
     const d = parsed.data;
+    const hasWeight = d.grossWeight !== undefined && Number(d.grossWeight) > 0;
+    const hasRate = d.ratePerUnit !== undefined && Number(d.ratePerUnit) > 0;
+
+    if (!hasWeight || !hasRate) {
+      const missingFields: string[] = [];
+      if (!hasWeight) missingFields.push("grossWeight");
+      if (!hasRate) missingFields.push("ratePerUnit");
+      return NextResponse.json(
+        {
+          outcome: "MISSING_INFORMATION",
+          missingFields,
+          shouldPromptReceiptPhoto: false,
+          spokenSummary:
+            "Please ask the farmer for the crop weight and rate per quintal so I can calculate the exact hisaab.",
+        },
+        { status: 200, headers: CORS_HEADERS }
+      );
+    }
+
     let baseWeight = d.grossWeight!;
     let baseWeightUnit: WeightUnit;
     if (d.weightUnit === "mann" || d.weightUnit === "bori" || d.weightUnit === "moota") {
