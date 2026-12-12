@@ -90,6 +90,14 @@ export function applyTransactionEvent(
     }
 
     case "SALE_PAYMENT_ADDED": {
+      if (event.replace) {
+        const confirmedOnly = state.payments.filter((p) => p.confirmed);
+        return {
+          ...state,
+          payments: [...confirmedOnly, event.payment],
+          updatedAt: event.timestamp,
+        };
+      }
       const exists = state.payments.some(
         (p) =>
           p.amount === event.payment.amount && p.mode === event.payment.mode

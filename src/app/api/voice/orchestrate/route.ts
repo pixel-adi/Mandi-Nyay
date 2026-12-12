@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { reconcileSale } from "@/finance/engine";
+import { convertMandiUnit, reconcileSale } from "@/finance/engine";
 import { formatINRCompact } from "@/lib/finance/format-inr";
-
-type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
 import { isSupportedLocale, type Locale } from "@/lib/i18n/dictionaries";
+import { fetchAgmarknetWithCache } from "@/lib/rates/agmarknet-cache";
 import {
   findMandiById,
   getDefaultMandiForLocale,
@@ -16,7 +15,10 @@ import type { SaleDraft } from "@/transactions/events";
 import {
   detectVoiceIntent,
   extractEventsFromTranscript,
+  extractUnitConversionQuery,
 } from "@/voice/event-extractor";
+
+type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
 
 const OrchestrateRequestSchema = z.object({
   transcript: z.string().min(1).max(2000),
@@ -33,10 +35,17 @@ export interface VoiceMandiRateContext {
   source: "live_agmarknet" | "benchmark";
   userRate?: number;
   rateDeltaVsModal?: number;
+  belowMsp?: boolean;
+  mspGapPerQuintal?: number;
 }
 
-const AGMARKNET_RESOURCE_URL =
-  "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070";
+export interface VoiceUnitConversionResult {
+  value: string;
+  fromUnit: string;
+  toUnit: string;
+  convertedValue: string;
+  kgEquivalent: string;
+}
 
 async function lookupLiveOrBenchmarkCropRate(
   cropName: string,
@@ -45,39 +54,24 @@ async function lookupLiveOrBenchmarkCropRate(
 ): Promise<VoiceMandiRateContext | null> {
   const mandi = findMandiById(mandiId) ?? getDefaultMandiForLocale(locale);
   const bench = matchBenchmarkRateForCrop(cropName, mandi.id);
-  const apiKey = process.env.DATA_GOV_API_KEY;
 
-  if (apiKey && bench) {
-    try {
-      const url = new URL(AGMARKNET_RESOURCE_URL);
-      url.searchParams.set("api-key", apiKey);
-      url.searchParams.set("format", "json");
-      url.searchParams.set("limit", "5");
-      url.searchParams.set("filters[state]", mandi.state);
-      url.searchParams.set("filters[commodity]", bench.commodity);
-
-      const res = await fetch(url.toString(), {
-        next: { revalidate: 1800 },
-        signal: AbortSignal.timeout(2500),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as {
-          records?: Array<{ modal_price?: string | number; commodity?: string }>;
-        };
-        const first = json.records?.[0];
-        const modal = Number(first?.modal_price);
-        if (Number.isFinite(modal) && modal > 0) {
-          return {
-            mandiName: mandi.name,
-            commodity: bench.commodity,
-            modalPrice: modal,
-            mspFloor: MSP_FLOOR_PRICES[bench.commodity] || bench.mspFloor,
-            source: "live_agmarknet",
-          };
-        }
-      }
-    } catch {
-      // Fallback smoothly to benchmark below
+  if (bench) {
+    const agmarknet = await fetchAgmarknetWithCache({
+      state: mandi.state,
+      commodity: bench.commodity,
+      limit: 5,
+      timeoutMs: 2500,
+    });
+    const first = agmarknet?.records?.[0];
+    const modal = Number(first?.modal_price);
+    if (Number.isFinite(modal) && modal > 0) {
+      return {
+        mandiName: mandi.name,
+        commodity: bench.commodity,
+        modalPrice: modal,
+        mspFloor: MSP_FLOOR_PRICES[bench.commodity] || bench.mspFloor,
+        source: "live_agmarknet",
+      };
     }
   }
 
@@ -91,57 +85,154 @@ async function lookupLiveOrBenchmarkCropRate(
   };
 }
 
-function buildAssistantReply(
-  locale: Locale,
-  breakdown: ReconciliationBreakdown | null,
-  rateCtx: VoiceMandiRateContext | null,
-  shouldPromptPhoto: boolean
-): string {
-  const isHi = locale === "hi" || locale === "mr";
+const LOCALE_COPY: Record<
+  Locale,
+  {
+    askMissingRatePay: (crop: string) => string;
+    askDetails: string;
+    promptPhoto: string;
+    rateLine: (mandi: string, crop: string, modal: string) => string;
+    belowMspLine: (gap: string, msp: string) => string;
+    breakdownLine: (exp: string, paid: string, diff: string) => string;
+    matchedLine: (exp: string, paid: string) => string;
+    conversionLine: (val: string, from: string, conv: string, to: string) => string;
+  }
+> = {
+  hi: {
+    askMissingRatePay: (crop) => `${crop} का वजन नोट हो गया। कृपया भाव और कितने पैसे मिले बताएं।`,
+    askDetails: "कृपया फसल, वजन, भाव और मिले हुए पैसे बताएं।",
+    promptPhoto: "पक्का करने के लिए नीचे कैमरा बटन से पर्ची की फ़ोटो डाल दें।",
+    rateLine: (m, c, p) => `${m} में ${c} आज ${p}/क्विंटल चल रहा है।`,
+    belowMspLine: (g, msp) => `चेतावनी: आपका भाव सरकारी MSP (${msp}/क्विंटल) से ${g} कम है।`,
+    breakdownLine: (e, p, d) => `आपके ${e} बनते हैं और ${p} मिले — अभी ${d} बाकी हैं।`,
+    matchedLine: (e, p) => `हिसाब सही है: ${e} बनते थे और ${p} पूरे मिल गए।`,
+    conversionLine: (v, f, c, t) => `${v} ${f} बराबर ${c} ${t} होते हैं।`,
+  },
+  mr: {
+    askMissingRatePay: (crop) => `${crop} चे वजन नोंदवले आहे. कृपया दर आणि मिळालेली रक्कम सांगा.`,
+    askDetails: "कृपया पीक, वजन, दर आणि मिळालेले पैसे सांगा.",
+    promptPhoto: "खात्री करण्यासाठी खालील कॅमेरा बटणाने पावतीचा फोटो अपलोड करा.",
+    rateLine: (m, c, p) => `${m} मध्ये ${c} आज ${p}/क्विंटल आहे.`,
+    belowMspLine: (g, msp) => `सावधान: तुमचा दर सरकारी MSP (${msp}) पेक्षा ${g} कमी आहे.`,
+    breakdownLine: (e, p, d) => `तुमचे ${e} होतात आणि ${p} मिळाले — अजून ${d} बाकी आहेत.`,
+    matchedLine: (e, p) => `हिशोब बरोबर आहे: ${e} पैकी ${p} पूर्ण मिळाले.`,
+    conversionLine: (v, f, c, t) => `${v} ${f} म्हणजे ${c} ${t} होतात.`,
+  },
+  kn: {
+    askMissingRatePay: (crop) => `${crop} ತೂಕ ದಾಖಲಾಗಿದೆ. ದಯವಿಟ್ಟು ದರ ಮತ್ತು ಸಿಕ್ಕ ಹಣವನ್ನು ತಿಳಿಸಿ.`,
+    askDetails: "ದಯವಿಟ್ಟು ಬೆಳೆ, ತೂಕ, ದರ ಮತ್ತು ಸಿಕ್ಕ ಹಣವನ್ನು ತಿಳಿಸಿ.",
+    promptPhoto: "ಖಚಿತಪಡಿಸಲು ಕೆಳಗಿನ ಕ್ಯಾಮೆರಾ ಬಟನ್ ಒತ್ತಿ ರಶೀದಿ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+    rateLine: (m, c, p) => `${m} ಮಂಡಿಯಲ್ಲಿ ${c} ಇಂದು ಕ್ವಿಂಟಲ್‌ಗೆ ${p} ಇದೆ.`,
+    belowMspLine: (g, msp) => `ಎಚ್ಚರಿಕೆ: ನಿಮ್ಮ ದರ ಸರ್ಕಾರಿ MSP (${msp}) ಗಿಂತ ${g} ಕಡಿಮೆ ಇದೆ.`,
+    breakdownLine: (e, p, d) => `ಒಟ್ಟು ${e} ಆಗಬೇಕಿತ್ತು, ${p} ಸಿಕ್ಕಿದೆ — ಇನ್ನೂ ${d} ಬಾಕಿ ಇದೆ.`,
+    matchedLine: (e, p) => `ಲೆಕ್ಕ ಸರಿಯಾಗಿದೆ: ${e} ರಲ್ಲಿ ${p} ಪೂರ್ತಿ ಸಿಕ್ಕಿದೆ.`,
+    conversionLine: (v, f, c, t) => `${v} ${f} ಎಂದರೆ ${c} ${t} ಆಗುತ್ತದೆ.`,
+  },
+  ta: {
+    askMissingRatePay: (crop) => `${crop} எடை பதிவு செய்யப்பட்டது. விலை மற்றும் பெற்ற தொகையைக் கூறவும்.`,
+    askDetails: "பயிர், எடை, விலை மற்றும் பெற்ற தொகையைக் கூறவும்.",
+    promptPhoto: "உறுதிப்படுத்த கீழே உள்ள கேமரா பொத்தானை அழுத்தி ரசீது புகைப்படத்தை பதிவேற்றவும்.",
+    rateLine: (m, c, p) => `${m} சந்தையில் ${c} இன்று குவிண்டாலுக்கு ${p} உள்ளது.`,
+    belowMspLine: (g, msp) => `எச்சரிக்கை: உங்கள் விலை அரசு MSP (${msp}) ஐ விட ${g} குறைவு.`,
+    breakdownLine: (e, p, d) => `மொத்தம் ${e} வர வேண்டும், ${p} கிடைத்தது — இன்னும் ${d} பாக்கி உள்ளது.`,
+    matchedLine: (e) => `கணக்கு சரியாக உள்ளது: ${e} முழுமையாகக் கிடைத்தது.`,
+    conversionLine: (v, f, c, t) => `${v} ${f} என்பது ${c} ${t} ஆகும்.`,
+  },
+  ml: {
+    askMissingRatePay: (crop) => `${crop} തൂക്കം രേഖപ്പെടുത്തി. വിലയും ലഭിച്ച തുകയും പറയുക.`,
+    askDetails: "ദയവായി വിള, തൂക്കം, വില, ലഭിച്ച തുക എന്നിവ പറയുക.",
+    promptPhoto: "ഉറപ്പിക്കാൻ താഴെയുള്ള ക്യാമറ ബട്ടൺ വഴി രസീത് ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.",
+    rateLine: (m, c, p) => `${m} മണ്ഡിയിൽ ${c} ഇന്ന് ക്വിന്റലിന് ${p} ആണ്.`,
+    belowMspLine: (g, msp) => `മുന്നറിയിപ്പ്: നിങ്ങളുടെ വില സർക്കാർ MSP (${msp}) നേക്കാൾ ${g} കുറവാണ്.`,
+    breakdownLine: (e, p, d) => `ആകെ ${e} കിട്ടണം, ${p} ലഭിച്ചു — ഇനി ${d} ബാക്കിയുണ്ട്.`,
+    matchedLine: (e) => `കണക്ക് കൃത്യമാണ്: ${e} പൂർണ്ണമായി ലഭിച്ചു.`,
+    conversionLine: (v, f, c, t) => `${v} ${f} എന്നത് ${c} ${t} ആണ്.`,
+  },
+  bn: {
+    askMissingRatePay: (crop) => `${crop} এর ওজন লেখা হয়েছে। দয়া করে দর এবং কত টাকা পেয়েছেন বলুন।`,
+    askDetails: "দয়া করে ফসল, ওজন, দর এবং কত টাকা পেয়েছেন বলুন।",
+    promptPhoto: "নিশ্চিত করতে নিচের ক্যামেরা বোতামে টিপে রসিদের ছবি আপলোড করুন।",
+    rateLine: (m, c, p) => `${m} মান্ডিতে আজ ${c} কুইন্টাল প্রতি ${p} চলছে।`,
+    belowMspLine: (g, msp) => `সতর্কতা: আপনার দর সরকারি MSP (${msp}) থেকে ${g} কম।`,
+    breakdownLine: (e, p, d) => `আপনার ${e} প্রাপ্য, পেয়েছেন ${p} — এখনও ${d} বাকি আছে।`,
+    matchedLine: (e, p) => `হিসাব ঠিক আছে: ${e} এর মধ্যে ${p} পুরোপুরি মিলেছে।`,
+    conversionLine: (v, f, c, t) => `${v} ${f} সমান ${c} ${t}।`,
+  },
+  en: {
+    askMissingRatePay: (crop) => `Got ${crop} weight. What rate per quintal and how much did you receive?`,
+    askDetails: "Please tell me your crop, weight, rate, and amount received.",
+    promptPhoto: "Tap the camera button below to upload your parchi for proof.",
+    rateLine: (m, c, p) => `${m} ${c} is ${p}/q today.`,
+    belowMspLine: (g, msp) => `Alert: Your rate is ${g}/q below Government MSP (${msp}).`,
+    breakdownLine: (e, p, d) => `Payable is ${e}, received ${p} — ${d} is still due.`,
+    matchedLine: (e, p) => `Hisaab matches cleanly: ${e} payable and ${p} received.`,
+    conversionLine: (v, f, c, t) => `${v} ${f} equals ${c} ${t}.`,
+  },
+};
+
+function buildAssistantReply(params: {
+  locale: Locale;
+  breakdown: ReconciliationBreakdown | null;
+  rateCtx: VoiceMandiRateContext | null;
+  shouldPromptPhoto: boolean;
+  unitConversion: VoiceUnitConversionResult | null;
+  partialCropName?: string;
+}): string {
+  const copy = LOCALE_COPY[params.locale] ?? LOCALE_COPY.en;
   const parts: string[] = [];
 
-  if (rateCtx) {
-    const modalStr = formatINRCompact(rateCtx.modalPrice);
-    if (isHi) {
-      parts.push(
-        `${rateCtx.mandiName} में ${rateCtx.commodity} आज ${modalStr}/क्विंटल चल रहा है।`
-      );
-    } else {
-      parts.push(
-        `${rateCtx.mandiName} ${rateCtx.commodity} is ${modalStr}/q today.`
-      );
-    }
-  }
-
-  if (breakdown) {
-    const exp = formatINRCompact(breakdown.expectedPayment);
-    const paid = formatINRCompact(breakdown.totalReceived);
-    const diff = formatINRCompact(breakdown.difference);
-    if (isHi) {
-      parts.push(
-        `आपके ${exp} बनते हैं और ${paid} मिले — अभी ${diff} बाकी हैं।`
-      );
-    } else {
-      parts.push(
-        `Payable is ${exp}, received ${paid} — ${diff} is still due.`
-      );
-    }
-  }
-
-  if (shouldPromptPhoto) {
+  if (params.unitConversion) {
     parts.push(
-      isHi
-        ? "पक्का करने के लिए नीचे कैमरा बटन से पर्ची की फ़ोटो डाल दें।"
-        : "Tap the camera button below to upload your parchi."
+      copy.conversionLine(
+        params.unitConversion.value,
+        params.unitConversion.fromUnit,
+        params.unitConversion.convertedValue,
+        params.unitConversion.toUnit
+      )
     );
   }
 
-  return (
-    parts.join(" ") ||
-    (isHi
-      ? "कृपया फसल, वजन, भाव और मिले हुए पैसे बताएं।"
-      : "Please tell me your crop, weight, rate, and amount received.")
-  );
+  if (params.rateCtx) {
+    parts.push(
+      copy.rateLine(
+        params.rateCtx.mandiName,
+        params.rateCtx.commodity,
+        formatINRCompact(params.rateCtx.modalPrice)
+      )
+    );
+    if (params.rateCtx.belowMsp && params.rateCtx.mspFloor && params.rateCtx.mspGapPerQuintal) {
+      parts.push(
+        copy.belowMspLine(
+          formatINRCompact(params.rateCtx.mspGapPerQuintal),
+          formatINRCompact(params.rateCtx.mspFloor)
+        )
+      );
+    }
+  }
+
+  if (params.breakdown) {
+    const exp = formatINRCompact(params.breakdown.expectedPayment);
+    const paid = formatINRCompact(params.breakdown.totalReceived);
+    const diff = formatINRCompact(params.breakdown.difference);
+
+    if (params.breakdown.outcome === "MATCHED") {
+      parts.push(copy.matchedLine(exp, paid));
+    } else if (params.breakdown.outcome !== "MISSING_INFORMATION") {
+      parts.push(copy.breakdownLine(exp, paid, diff));
+    }
+
+    if (params.breakdown.apmcAlerts && params.breakdown.apmcAlerts.length > 0) {
+      parts.push(params.breakdown.apmcAlerts[0].message);
+    }
+  } else if (params.partialCropName && !params.unitConversion) {
+    parts.push(copy.askMissingRatePay(params.partialCropName));
+  }
+
+  if (params.shouldPromptPhoto) {
+    parts.push(copy.promptPhoto);
+  }
+
+  return parts.join(" ") || copy.askDetails;
 }
 
 export async function POST(req: NextRequest) {
@@ -161,15 +252,30 @@ export async function POST(req: NextRequest) {
         ? parsed.data.locale
         : "hi";
 
-    const events = extractEventsFromTranscript(transcript);
+    let nextDraft: SaleDraft = parsed.data.draft ?? createEmptyDraft();
+    const events = extractEventsFromTranscript(transcript, nextDraft);
     const detectedIntent = detectVoiceIntent(transcript);
 
-    let nextDraft: SaleDraft = parsed.data.draft ?? createEmptyDraft();
     for (const ev of events) {
       nextDraft = applyTransactionEvent(nextDraft, ev);
     }
 
-    // Compute live reconciliation whenever weight & rate are known
+    const convQuery = extractUnitConversionQuery(transcript);
+    let unitConversion: VoiceUnitConversionResult | null = null;
+    if (convQuery) {
+      unitConversion = {
+        value: convQuery.value,
+        fromUnit: convQuery.fromUnit,
+        toUnit: convQuery.toUnit,
+        convertedValue: convertMandiUnit(
+          convQuery.value,
+          convQuery.fromUnit,
+          convQuery.toUnit
+        ),
+        kgEquivalent: convertMandiUnit(convQuery.value, convQuery.fromUnit, "kg"),
+      };
+    }
+
     let liveBreakdown: ReconciliationBreakdown | null = null;
     if (nextDraft.grossWeight?.value && nextDraft.ratePerUnit?.value) {
       liveBreakdown = reconcileSale({
@@ -201,7 +307,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Lookup live Agmarknet / benchmark rate for the crop
     const cropName = nextDraft.cropName?.value;
     let mandiRateContext: VoiceMandiRateContext | null = null;
     if (cropName) {
@@ -211,41 +316,59 @@ export async function POST(req: NextRequest) {
         mandiId
       );
       if (mandiRateContext && nextDraft.ratePerUnit?.value) {
-        const userRate = Number(nextDraft.ratePerUnit.value);
-        if (Number.isFinite(userRate) && userRate > 0) {
-          mandiRateContext.userRate = userRate;
+        const userRateRaw = Number(nextDraft.ratePerUnit.value);
+        const rateUnit = nextDraft.rateUnit?.value ?? "quintal";
+        const normalizedQuintalRate =
+          rateUnit === "kg"
+            ? userRateRaw * 100
+            : rateUnit === "tonne"
+              ? userRateRaw / 10
+              : userRateRaw;
+
+        if (Number.isFinite(normalizedQuintalRate) && normalizedQuintalRate > 0) {
+          mandiRateContext.userRate = normalizedQuintalRate;
           mandiRateContext.rateDeltaVsModal =
-            userRate - mandiRateContext.modalPrice;
+            normalizedQuintalRate - mandiRateContext.modalPrice;
+          if (
+            mandiRateContext.mspFloor &&
+            normalizedQuintalRate < mandiRateContext.mspFloor
+          ) {
+            mandiRateContext.belowMsp = true;
+            mandiRateContext.mspGapPerQuintal =
+              mandiRateContext.mspFloor - normalizedQuintalRate;
+          }
         }
       }
     }
 
-    const grossAmt = liveBreakdown ? Number(liveBreakdown.grossAmount) : 0;
-    const qtyCutAmt = liveBreakdown
-      ? Number(liveBreakdown.quantityDeductionAmount)
-      : 0;
-    const weightCutPct = grossAmt > 0 ? (qtyCutAmt / grossAmt) * 100 : 0;
+    const weightCutPct = liveBreakdown?.weightCutPct ?? 0;
+    const apmcAlerts = liveBreakdown?.apmcAlerts ?? [];
 
     const shouldPromptReceiptPhoto =
       detectedIntent === "upload_receipt" ||
       liveBreakdown?.outcome === "UNEXPLAINED_SHORTFALL" ||
-      liveBreakdown?.outcome === "MISSING_INFORMATION" ||
-      weightCutPct > 2;
+      weightCutPct > 2 ||
+      apmcAlerts.length > 0;
 
-    const assistantReply = buildAssistantReply(
+    const assistantReply = buildAssistantReply({
       locale,
-      liveBreakdown,
-      mandiRateContext,
-      shouldPromptReceiptPhoto
-    );
+      breakdown: liveBreakdown,
+      rateCtx: mandiRateContext,
+      shouldPromptPhoto: shouldPromptReceiptPhoto,
+      unitConversion,
+      partialCropName: cropName,
+    });
 
     return NextResponse.json({
       events,
+      nextDraft,
       detectedIntent,
       liveBreakdown,
       mandiRateContext,
+      unitConversion,
+      apmcAlerts,
       shouldPromptReceiptPhoto,
-      weightCutPct: Number(weightCutPct.toFixed(1)),
+      weightCutPct,
       assistantReply,
     });
   } catch {

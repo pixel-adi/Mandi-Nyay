@@ -90,22 +90,25 @@ export async function POST(req: NextRequest) {
       payments,
     });
 
-    const grossAmt = Number(breakdown.grossAmount);
-    const qtyCutAmt = Number(breakdown.quantityDeductionAmount);
-    const weightCutPct =
-      grossAmt > 0 ? Number(((qtyCutAmt / grossAmt) * 100).toFixed(1)) : 0;
+    const weightCutPct = breakdown.weightCutPct ?? 0;
 
     const shouldPromptReceiptPhoto =
       breakdown.outcome === "UNEXPLAINED_SHORTFALL" ||
       breakdown.outcome === "MISSING_INFORMATION" ||
-      weightCutPct > 2;
+      weightCutPct > 2 ||
+      (breakdown.apmcAlerts?.length ?? 0) > 0;
 
     const expStr = formatINRCompact(breakdown.expectedPayment);
     const paidStr = formatINRCompact(breakdown.totalReceived);
     const diffStr = formatINRCompact(breakdown.difference);
 
+    const alertNote =
+      breakdown.apmcAlerts && breakdown.apmcAlerts.length > 0
+        ? ` Alert: ${breakdown.apmcAlerts[0].message}`
+        : "";
+
     const spokenSummary = shouldPromptReceiptPhoto
-      ? `Payable is ${expStr} and you received ${paidStr}, leaving ${diffStr} due. Ask the farmer to tap the Parchi camera button below to verify deductions.`
+      ? `Payable is ${expStr} and you received ${paidStr}, leaving ${diffStr} due.${alertNote} Ask the farmer to tap the Parchi camera button below to verify deductions.`
       : `Payable is ${expStr} and ${paidStr} received matches cleanly.`;
 
     return NextResponse.json(

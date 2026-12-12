@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Decimal from "decimal.js";
-import { Plus, Search, History as HistoryIcon, Mic } from "lucide-react";
+import { Download, Plus, Search, History as HistoryIcon, Mic } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,6 +59,41 @@ export default function HistoryPage() {
   const handleDelete = (id: string) => {
     deleteLocalSale(id);
     window.dispatchEvent(new Event("mandi-nyay-history-change"));
+  };
+
+  const handleExportFpoCsv = () => {
+    const header = [
+      "Sale ID",
+      "Date",
+      "Crop",
+      "Weight",
+      "Rate",
+      "Payable (INR)",
+      "Received (INR)",
+      "Difference (INR)",
+      "Status",
+      "Source",
+    ];
+    const rows = filtered.map((s) => [
+      s.id,
+      s.createdAt,
+      `"${s.cropName.replace(/"/g, '""')}"`,
+      `"${s.weightLabel}"`,
+      `"${s.rateLabel}"`,
+      s.breakdown.expectedPayment,
+      s.breakdown.totalReceived,
+      s.breakdown.difference,
+      s.breakdown.outcome,
+      s.receiptSource,
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "mandi-nyay-fpo-ledger.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleLoadSampleHistory = () => {
@@ -188,14 +223,26 @@ export default function HistoryPage() {
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-between rounded-2xl bg-[var(--mn-warm-accent-soft)] px-4 py-2.5 text-xs font-bold text-[#6E470C]">
+        <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-4 py-2.5 text-xs font-bold text-[#6E470C]">
           <span>
             {locale === "hi" ? "पकड़े गए अंतर" : "Shortfalls Caught"}:{" "}
             {totals.caught}
           </span>
-          <span>
-            {filtered.length} {locale === "hi" ? "पर्चियाँ" : "Receipts"}
-          </span>
+          <div className="flex items-center gap-2">
+            <span>
+              {filtered.length} {locale === "hi" ? "पर्चियाँ" : "Receipts"}
+            </span>
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportFpoCsv}
+                className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[var(--mn-primary)] shadow-xs cursor-pointer hover:bg-white"
+              >
+                <Download className="h-3 w-3" />
+                <span>FPO CSV</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Easy Filter Chips */}

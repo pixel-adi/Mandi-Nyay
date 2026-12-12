@@ -103,7 +103,7 @@ export class SarvamVoiceAdapter {
 
     try {
       await agent.start();
-      const connected = await agent.waitForConnect(12);
+      const connected = await agent.waitForConnect(6);
       if (!connected) {
         callbacks.onError("Connection timed out while reaching Sarvam Samvaad.");
         await this.stop();

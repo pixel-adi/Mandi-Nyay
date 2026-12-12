@@ -1,5 +1,7 @@
 import Decimal from "decimal.js";
 import type {
+  ApmcAlert,
+  ExtendedMandiUnit,
   ReconciliationBreakdown,
   ReconciliationInput,
   WeightUnit,
@@ -12,6 +14,24 @@ const UNIT_TO_KG: Record<WeightUnit, Decimal> = {
   quintal: new Decimal(100),
   tonne: new Decimal(1000),
 };
+
+export const EXTENDED_UNIT_TO_KG: Record<ExtendedMandiUnit, Decimal> = {
+  kg: new Decimal(1),
+  quintal: new Decimal(100),
+  tonne: new Decimal(1000),
+  mann: new Decimal(40),
+  bori: new Decimal(50),
+  moota: new Decimal(75),
+};
+
+export function convertMandiUnit(
+  value: Decimal.Value,
+  fromUnit: ExtendedMandiUnit,
+  toUnit: ExtendedMandiUnit
+): string {
+  const kg = new Decimal(value).mul(EXTENDED_UNIT_TO_KG[fromUnit]);
+  return kg.div(EXTENDED_UNIT_TO_KG[toUnit]).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toString();
+}
 
 export function toKg(value: Decimal.Value, unit: WeightUnit): Decimal {
   return new Decimal(value).mul(UNIT_TO_KG[unit]);
@@ -177,6 +197,62 @@ export function reconcileSale(input: ReconciliationInput): ReconciliationBreakdo
   const difference = expectedPayment.minus(totalReceived);
   const tolerance = new Decimal("1.00");
 
+  // APMC Mandi Norm Auditing
+  const apmcAlerts: ApmcAlert[] = [];
+  const weightCutPct = totalGrossAmount.gt(0)
+    ? Number(
+        quantityDeductionAmount
+          .div(totalGrossAmount)
+          .mul(100)
+          .toDecimalPlaces(1, Decimal.ROUND_HALF_UP)
+          .toString()
+      )
+    : 0;
+
+  if (weightCutPct > 2) {
+    const normAllowance = totalGrossAmount.mul("0.02");
+    const excessLoss = Decimal.max(0, quantityDeductionAmount.minus(normAllowance));
+    apmcAlerts.push({
+      code: "EXCESS_WEIGHT_CUT",
+      severity: weightCutPct >= 4 ? "critical" : "warning",
+      message: `Weight cut is ${weightCutPct}% (exceeds 2% mandi norm by ₹${formatMoney(excessLoss)}).`,
+      amountInvolved: formatMoney(excessLoss),
+    });
+  }
+
+  let totalCommission = new Decimal(0);
+  let totalLabour = new Decimal(0);
+  for (const ded of input.deductions) {
+    const val = new Decimal(ded.amountOrQty || 0);
+    if (val.lte(0)) continue;
+    if (ded.kind === "commission" || /commission|arhat|आढ़त|दलाल/i.test(ded.label)) {
+      totalCommission = totalCommission.plus(val);
+    } else if (ded.kind === "labour" || /hammali|tulai|हम्माली|तुलाई/i.test(ded.label)) {
+      totalLabour = totalLabour.plus(val);
+    }
+  }
+
+  if (totalCommission.gt(0)) {
+    apmcAlerts.push({
+      code: "UNUSUAL_FARMER_COMMISSION",
+      severity: "critical",
+      message: `Commission/Arhat of ₹${formatMoney(totalCommission)} charged to farmer; APMC rules normally charge buyers.`,
+      amountInvolved: formatMoney(totalCommission),
+    });
+  }
+
+  const quintalsSold = totalEffectiveWeightKg.div(100);
+  const hammaliNorm = quintalsSold.mul(25);
+  if (totalLabour.gt(0) && quintalsSold.gt(0) && totalLabour.gt(hammaliNorm.plus(50))) {
+    const excessHammali = totalLabour.minus(hammaliNorm);
+    apmcAlerts.push({
+      code: "EXCESS_HAMMALI",
+      severity: "warning",
+      message: `Hammali/weighing (₹${formatMoney(totalLabour)}) exceeds standard ₹25/quintal norm.`,
+      amountInvolved: formatMoney(excessHammali),
+    });
+  }
+
   let outcome: ReconciliationBreakdown["outcome"];
   if (difference.abs().lte(tolerance)) {
     outcome = "MATCHED";
@@ -198,6 +274,8 @@ export function reconcileSale(input: ReconciliationInput): ReconciliationBreakdo
     pendingPromisedAmount: formatMoney(pendingPromisedAmount),
     difference: formatMoney(difference),
     effectiveWeightKg: totalEffectiveWeightKg.toFixed(2),
+    weightCutPct,
+    apmcAlerts,
     warnings,
     missingFields,
   };

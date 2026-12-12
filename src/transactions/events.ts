@@ -100,6 +100,7 @@ export const TransactionEventSchema = z.discriminatedUnion("type", [
       mode: z.enum(["cash", "upi", "bank", "advance"]),
       confirmed: z.boolean(),
     }),
+    replace: z.boolean().optional(),
     timestamp: z.string(),
   }),
   z.object({

@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import {
+  detectVoiceIntent,
+  extractEventsFromTranscript,
+  extractUnitConversionQuery,
+  normalizeIndianNumbers,
+} from "./event-extractor";
+
+describe("Off-script Voice Event Extractor", () => {
+  it("normalizes Indian number shorthand and Hindi number words", () => {
+    expect(normalizeIndianNumbers("pachis quintal sold for 50k")).toBe(
+      "25 quintal sold for 50000"
+    );
+    expect(normalizeIndianNumbers("1.5 lakh mila")).toBe("150000 mila");
+  });
+
+  it("extracts regional units (mann/bori), flexible rates, and multiple deduction kinds", () => {
+    const events = extractEventsFromTranscript(
+      "40 mann soyabean 4500 mein becha, 50 kg kadta, 1200 hammali, 500 commission, 65k mile"
+    );
+
+    const crop = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "cropName");
+    const weight = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "grossWeight");
+    const unit = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "weightUnit");
+    const rate = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "ratePerUnit");
+    const payment = events.find((e) => e.type === "SALE_PAYMENT_ADDED");
+    const deductions = events.filter((e) => e.type === "SALE_DEDUCTION_ADDED");
+
+    expect(crop && "value" in crop ? crop.value : "").toBe("Soybean (सोयाबीन)");
+    expect(weight && "value" in weight ? weight.value : "").toBe("1600");
+    expect(unit && "value" in unit ? unit.value : "").toBe("kg");
+    expect(rate && "value" in rate ? rate.value : "").toBe("4500");
+    expect(payment && "payment" in payment ? payment.payment.amount : "").toBe("65000");
+    expect(deductions.length).toBe(3);
+  });
+
+  it("detects voice navigation/action intents and unit conversion queries", () => {
+    expect(detectVoiceIntent("Show buyer proof")).toBe("show_buyer");
+    expect(detectVoiceIntent("Convert 40 mann to quintal")).toBe("convert_units");
+    expect(extractUnitConversionQuery("Convert 40 mann to quintal")).toEqual({
+      value: "40",
+      fromUnit: "mann",
+      toUnit: "quintal",
+    });
+  });
+});

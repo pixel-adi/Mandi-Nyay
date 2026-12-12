@@ -6,14 +6,19 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 import type { reconcileSale } from "@/finance/engine";
-type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
-import type { VoiceMandiRateContext } from "@/app/api/voice/orchestrate/route";
+import type { ApmcAlert } from "@/finance/types";
+import type {
+  VoiceMandiRateContext,
+  VoiceUnitConversionResult,
+} from "@/app/api/voice/orchestrate/route";
 import type { TransactionEvent } from "@/transactions/events";
 import type {
   SarvamSessionConfigResponse,
   TranscriptEntry,
   VoiceSessionState,
 } from "./types";
+
+type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
 
 export interface SavedVoiceChat {
   id: string;
@@ -22,12 +27,24 @@ export interface SavedVoiceChat {
   transcripts: TranscriptEntry[];
 }
 
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((ev: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 const VOICE_CHATS_KEY = "mandi_nyay_voice_chats_v1";
 
 interface VoiceContextValue {
   state: VoiceSessionState;
   audioLevel: number;
   isMuted: boolean;
+  usingFallbackMic: boolean;
   transcripts: TranscriptEntry[];
   savedChats: SavedVoiceChat[];
   activeChatId: string;
@@ -35,11 +52,15 @@ interface VoiceContextValue {
   isConfigured: boolean | null;
   liveBreakdown: ReconciliationBreakdown | null;
   mandiRateContext: VoiceMandiRateContext | null;
+  unitConversion: VoiceUnitConversionResult | null;
+  apmcAlerts: ApmcAlert[];
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   latestAssistantReply: string | null;
   autoSaveRequested: boolean;
+  showBuyerRequested: boolean;
   clearAutoSaveFlag: () => void;
+  clearShowBuyerFlag: () => void;
   startSession: () => Promise<void>;
   stopSession: () => Promise<void>;
   toggleMute: () => void;
@@ -56,6 +77,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [state, setState] = useState<VoiceSessionState>("disconnected");
   const [audioLevel, setAudioLevel] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
+  const [usingFallbackMic, setUsingFallbackMic] = useState(false);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [savedChats, setSavedChats] = useState<SavedVoiceChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string>("chat_current");
@@ -64,12 +86,23 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
 
   const { locale } = useLocale();
   const { draft, dispatchEvents } = useTransactionDraft();
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
   const adapterRef = useRef<SarvamVoiceAdapter | null>(null);
+  const isLiveSarvamRef = useRef(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
 
   const [liveBreakdown, setLiveBreakdown] =
     useState<ReconciliationBreakdown | null>(null);
   const [mandiRateContext, setMandiRateContext] =
     useState<VoiceMandiRateContext | null>(null);
+  const [unitConversion, setUnitConversion] =
+    useState<VoiceUnitConversionResult | null>(null);
+  const [apmcAlerts, setApmcAlerts] = useState<ApmcAlert[]>([]);
   const [shouldPromptReceiptPhoto, setShouldPromptReceiptPhoto] =
     useState(false);
   const [weightCutPct, setWeightCutPct] = useState(0);
@@ -77,6 +110,51 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     null
   );
   const [autoSaveRequested, setAutoSaveRequested] = useState(false);
+  const [showBuyerRequested, setShowBuyerRequested] = useState(false);
+
+  const speakText = useCallback(
+    (text: string) => {
+      if (typeof window === "undefined") return;
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current = null;
+      }
+
+      fetch("/api/sarvam/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text.slice(0, 450), locale }),
+      })
+        .then((res) => res.json())
+        .then((data: { audioBase64?: string; fallback?: boolean }) => {
+          if (data.audioBase64 && !data.fallback) {
+            const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
+            audioElRef.current = audio;
+            void audio.play().catch(() => {
+              // Fallback below if autoplay blocked
+            });
+            return;
+          }
+          if ("speechSynthesis" in window) {
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+            u.rate = 0.95;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+          }
+        })
+        .catch(() => {
+          if ("speechSynthesis" in window) {
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+            u.rate = 0.95;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+          }
+        });
+    },
+    [locale]
+  );
 
   useEffect(() => {
     let active = true;
@@ -92,7 +170,22 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     return () => {
       active = false;
       void adapterRef.current?.stop();
+      recognitionRef.current?.stop();
+      if (audioElRef.current) audioElRef.current.pause();
     };
+  }, []);
+
+  const clearTranscripts = useCallback(() => {
+    setTranscripts([]);
+    setLiveBreakdown(null);
+    setMandiRateContext(null);
+    setUnitConversion(null);
+    setApmcAlerts([]);
+    setShouldPromptReceiptPhoto(false);
+    setWeightCutPct(0);
+    setLatestAssistantReply(null);
+    setAutoSaveRequested(false);
+    setShowBuyerRequested(false);
   }, []);
 
   const appendTranscript = useCallback(
@@ -111,7 +204,11 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         fetch("/api/voice/orchestrate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transcript: content, locale, draft }),
+          body: JSON.stringify({
+            transcript: content,
+            locale,
+            draft: draftRef.current,
+          }),
         })
           .then((res) => res.json())
           .then(
@@ -119,6 +216,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               events?: TransactionEvent[];
               liveBreakdown?: ReconciliationBreakdown | null;
               mandiRateContext?: VoiceMandiRateContext | null;
+              unitConversion?: VoiceUnitConversionResult | null;
+              apmcAlerts?: ApmcAlert[];
               shouldPromptReceiptPhoto?: boolean;
               weightCutPct?: number;
               assistantReply?: string;
@@ -133,13 +232,31 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               if (data.mandiRateContext !== undefined) {
                 setMandiRateContext(data.mandiRateContext);
               }
+              if (data.unitConversion !== undefined) {
+                setUnitConversion(data.unitConversion);
+              }
+              if (Array.isArray(data.apmcAlerts)) {
+                setApmcAlerts(data.apmcAlerts);
+              }
               if (typeof data.shouldPromptReceiptPhoto === "boolean") {
                 setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
               }
               if (typeof data.weightCutPct === "number") {
                 setWeightCutPct(data.weightCutPct);
               }
-              if (data.assistantReply) {
+              if (data.detectedIntent === "save" && data.liveBreakdown) {
+                setAutoSaveRequested(true);
+              }
+              if (data.detectedIntent === "show_buyer") {
+                setShowBuyerRequested(true);
+              }
+              if (data.detectedIntent === "reset") {
+                clearTranscripts();
+                return;
+              }
+
+              // Avoid duplicate assistant replies when Sarvam Samvaad is streaming live
+              if (data.assistantReply && !isLiveSarvamRef.current) {
                 setLatestAssistantReply(data.assistantReply);
                 setTranscripts((prev) => [
                   ...prev,
@@ -150,22 +267,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
                     timestamp: new Date().toISOString(),
                   },
                 ]);
-
-                // Read aloud in regional language when live Sarvam stream isn't active
-                if (
-                  state === "disconnected" &&
-                  typeof window !== "undefined" &&
-                  "speechSynthesis" in window
-                ) {
-                  const u = new SpeechSynthesisUtterance(data.assistantReply);
-                  u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
-                  u.rate = 0.95;
-                  window.speechSynthesis.cancel();
-                  window.speechSynthesis.speak(u);
-                }
-              }
-              if (data.detectedIntent === "save" && data.liveBreakdown) {
-                setAutoSaveRequested(true);
+                speakText(data.assistantReply);
               }
             }
           )
@@ -174,8 +276,51 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           });
       }
     },
-    [dispatchEvents, draft, locale, state]
+    [clearTranscripts, dispatchEvents, locale, speakText]
   );
+
+  const startBrowserMicFallback = useCallback((): boolean => {
+    if (typeof window === "undefined") return false;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const Rec = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    if (!Rec) return false;
+
+    try {
+      recognitionRef.current?.stop();
+      const rec = new Rec();
+      rec.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+      rec.interimResults = false;
+      rec.continuous = false;
+
+      rec.onresult = (ev) => {
+        const result = ev.results?.[0]?.[0]?.transcript?.trim();
+        if (result) {
+          appendTranscript("user", result);
+        }
+      };
+      rec.onerror = () => {
+        setUsingFallbackMic(false);
+        setState("disconnected");
+      };
+      rec.onend = () => {
+        setUsingFallbackMic(false);
+        setState("disconnected");
+      };
+
+      recognitionRef.current = rec;
+      isLiveSarvamRef.current = false;
+      setUsingFallbackMic(true);
+      setErrorMessage(null);
+      setState("listening");
+      rec.start();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [appendTranscript, locale]);
 
   const startSession = useCallback(async () => {
     setErrorMessage(null);
@@ -187,9 +332,10 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       setIsConfigured(cfg.configured);
 
       if (!cfg.configured || !cfg.orgId || !cfg.workspaceId || !cfg.appId) {
+        if (startBrowserMicFallback()) return;
         setState("error");
         setErrorMessage(
-          "Sarvam server credentials are not configured yet. Add SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID, and SARVAM_APP_ID to .env.local."
+          "Voice mic unavailable in this browser. Type below or tap a sample phrase."
         );
         return;
       }
@@ -198,6 +344,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         adapterRef.current = new SarvamVoiceAdapter();
       }
 
+      isLiveSarvamRef.current = true;
       await adapterRef.current.start(
         {
           orgId: cfg.orgId,
@@ -208,6 +355,13 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         },
         {
           onStateChange: (next) => {
+            if (next === "error") {
+              isLiveSarvamRef.current = false;
+              if (startBrowserMicFallback()) return;
+            }
+            if (next === "disconnected") {
+              isLiveSarvamRef.current = false;
+            }
             setState(next);
             if (next === "disconnected" || next === "error") {
               setIsMuted(false);
@@ -230,18 +384,28 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               }
             }
           },
-          onError: (msg) => setErrorMessage(msg),
+          onError: (msg) => {
+            isLiveSarvamRef.current = false;
+            if (!startBrowserMicFallback()) {
+              setErrorMessage(msg);
+            }
+          },
         }
       );
     } catch (err) {
+      isLiveSarvamRef.current = false;
+      if (startBrowserMicFallback()) return;
       setState("error");
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to initialize voice session."
       );
     }
-  }, [appendTranscript]);
+  }, [appendTranscript, startBrowserMicFallback]);
 
   const stopSession = useCallback(async () => {
+    isLiveSarvamRef.current = false;
+    setUsingFallbackMic(false);
+    recognitionRef.current?.stop();
     await adapterRef.current?.stop();
     setIsMuted(false);
     setAudioLevel(0);
@@ -297,16 +461,6 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     return () => window.clearTimeout(tId);
   }, [transcripts, activeChatId]);
 
-  const clearTranscripts = useCallback(() => {
-    setTranscripts([]);
-    setLiveBreakdown(null);
-    setMandiRateContext(null);
-    setShouldPromptReceiptPhoto(false);
-    setWeightCutPct(0);
-    setLatestAssistantReply(null);
-    setAutoSaveRequested(false);
-  }, []);
-
   const startNewChat = useCallback(() => {
     clearTranscripts();
     setActiveChatId(`chat_${Date.now()}`);
@@ -323,20 +477,12 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     [clearTranscripts, savedChats]
   );
 
-  const speakText = useCallback(
-    (text: string) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
-      u.rate = 0.95;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
-    },
-    [locale]
-  );
-
   const clearAutoSaveFlag = useCallback(() => {
     setAutoSaveRequested(false);
+  }, []);
+
+  const clearShowBuyerFlag = useCallback(() => {
+    setShowBuyerRequested(false);
   }, []);
 
   const simulateUserTranscript = useCallback(
@@ -352,6 +498,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         state,
         audioLevel,
         isMuted,
+        usingFallbackMic,
         transcripts,
         savedChats,
         activeChatId,
@@ -359,11 +506,15 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         isConfigured,
         liveBreakdown,
         mandiRateContext,
+        unitConversion,
+        apmcAlerts,
         shouldPromptReceiptPhoto,
         weightCutPct,
         latestAssistantReply,
         autoSaveRequested,
+        showBuyerRequested,
         clearAutoSaveFlag,
+        clearShowBuyerFlag,
         startSession,
         stopSession,
         toggleMute,

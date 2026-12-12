@@ -47,6 +47,15 @@ export interface ReconciliationInput {
   conflictDetails?: string[];
 }
 
+export type ExtendedMandiUnit = WeightUnit | "mann" | "bori" | "moota";
+
+export interface ApmcAlert {
+  code: "EXCESS_WEIGHT_CUT" | "UNUSUAL_FARMER_COMMISSION" | "EXCESS_HAMMALI";
+  severity: "warning" | "critical";
+  message: string;
+  amountInvolved?: string;
+}
+
 export interface ReconciliationBreakdown {
   outcome: ReconciliationOutcome;
   grossAmount: string;
@@ -57,6 +66,8 @@ export interface ReconciliationBreakdown {
   pendingPromisedAmount: string;
   difference: string; // expectedPayment - totalReceived (positive = shortfall, negative = overpayment)
   effectiveWeightKg: string;
+  weightCutPct?: number;
+  apmcAlerts?: ApmcAlert[];
   warnings: string[];
   missingFields: string[];
 }

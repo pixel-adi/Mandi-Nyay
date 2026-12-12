@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileSale } from "./engine";
+import { convertMandiUnit, reconcileSale } from "./engine";
 
 describe("Mandi Nyay Financial Engine (decimal.js)", () => {
   it("computes the 25 quintal wheat demo case accurately", () => {
@@ -134,5 +134,39 @@ describe("Mandi Nyay Financial Engine (decimal.js)", () => {
       conflictDetails: ["Receipt weight 24 qtl differs from 25 qtl"],
     });
     expect(conflict.outcome).toBe("SOURCE_CONFLICT");
+  });
+
+  it("flags APMC alerts for >2% weight cut, farmer commission, and excess hammali", () => {
+    const result = reconcileSale({
+      items: [
+        {
+          cropName: "Soybean",
+          grossWeight: "10",
+          weightUnit: "quintal",
+          ratePerUnit: "4500",
+          rateUnit: "quintal",
+        },
+      ],
+      deductions: [
+        { id: "d1", label: "Kadta", kind: "quantity", amountOrQty: "40", unit: "kg" }, // 4%
+        { id: "d2", label: "Arhat Commission", kind: "commission", amountOrQty: "900" },
+        { id: "d3", label: "Hammali", kind: "labour", amountOrQty: "800" }, // norm 250
+      ],
+      payments: [{ id: "p1", amount: "40000", mode: "cash" }],
+    });
+
+    expect(result.weightCutPct).toBe(4);
+    expect(result.apmcAlerts?.map((a) => a.code)).toEqual([
+      "EXCESS_WEIGHT_CUT",
+      "UNUSUAL_FARMER_COMMISSION",
+      "EXCESS_HAMMALI",
+    ]);
+  });
+
+  it("converts regional mandi units accurately", () => {
+    expect(convertMandiUnit(40, "mann", "kg")).toBe("1600");
+    expect(convertMandiUnit(40, "mann", "quintal")).toBe("16");
+    expect(convertMandiUnit(10, "bori", "kg")).toBe("500");
+    expect(convertMandiUnit(4, "moota", "quintal")).toBe("3");
   });
 });
