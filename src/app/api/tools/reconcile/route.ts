@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { reconcileSale } from "@/finance/engine";
+import { convertMandiUnit, reconcileSale } from "@/finance/engine";
 import { formatINRCompact } from "@/lib/finance/format-inr";
-import { WeightUnitSchema } from "@/finance/schemas";
+import type { WeightUnit } from "@/finance/types";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -14,15 +14,43 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+function normalizeUnit(raw: unknown): WeightUnit | "mann" | "bori" | "moota" {
+  const s = String(raw ?? "quintal").trim().toLowerCase();
+  if (/tonne|ton|टन/.test(s)) return "tonne";
+  if (/mann|man|maund|मन/.test(s)) return "mann";
+  if (/bori|bag|बोरी/.test(s)) return "bori";
+  if (/moota|mota|मूटा/.test(s)) return "moota";
+  if (/kg|kilo|किलो/.test(s)) return "kg";
+  return "quintal";
+}
+
+function cleanNumericString(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const cleaned = String(raw).replace(/,/g, "").replace(/[₹\s]/g, "").trim();
+  if (!cleaned) return undefined;
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  return match ? match[0] : undefined;
+}
+
+const FlexibleNumber = z
+  .union([z.string(), z.number(), z.null(), z.undefined()])
+  .transform(cleanNumericString);
+
 const SarvamReconcileToolSchema = z.object({
-  cropName: z.string().trim().min(1).default("Crop Sale"),
-  grossWeight: z.union([z.string(), z.number()]).transform(String),
-  weightUnit: WeightUnitSchema.default("quintal"),
-  ratePerUnit: z.union([z.string(), z.number()]).transform(String),
-  rateUnit: WeightUnitSchema.default("quintal"),
-  weightCutKg: z.union([z.string(), z.number()]).optional(),
-  monetaryDeductionsRupees: z.union([z.string(), z.number()]).optional(),
-  amountReceived: z.union([z.string(), z.number()]).optional(),
+  cropName: z
+    .union([z.string(), z.null(), z.undefined()])
+    .transform((v) => (v && v.trim() ? v.trim() : "Crop Sale")),
+  grossWeight: FlexibleNumber.refine((v) => v !== undefined && Number(v) > 0, {
+    message: "grossWeight must be a positive number",
+  }),
+  weightUnit: z.unknown().transform(normalizeUnit),
+  ratePerUnit: FlexibleNumber.refine((v) => v !== undefined && Number(v) > 0, {
+    message: "ratePerUnit must be a positive number",
+  }),
+  rateUnit: z.unknown().transform(normalizeUnit),
+  weightCutKg: FlexibleNumber.optional(),
+  monetaryDeductionsRupees: FlexibleNumber.optional(),
+  amountReceived: FlexibleNumber.optional(),
 });
 
 /**
@@ -31,16 +59,45 @@ const SarvamReconcileToolSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
-    const json: unknown = await req.json();
-    const parsed = SarvamReconcileToolSchema.safeParse(json);
+    const rawJson = (await req.json()) as Record<string, unknown>;
+    const normalizedInput = {
+      cropName: rawJson.cropName ?? rawJson.crop_name ?? rawJson.crop,
+      grossWeight: rawJson.grossWeight ?? rawJson.gross_weight,
+      weightUnit: rawJson.weightUnit ?? rawJson.weight_unit,
+      ratePerUnit: rawJson.ratePerUnit ?? rawJson.rate_per_unit ?? rawJson.rate,
+      rateUnit: rawJson.rateUnit ?? rawJson.rate_unit ?? rawJson.weightUnit ?? rawJson.weight_unit,
+      weightCutKg: rawJson.weightCutKg ?? rawJson.weight_cut_kg,
+      monetaryDeductionsRupees:
+        rawJson.monetaryDeductionsRupees ??
+        rawJson.monetary_deductions_rupees ??
+        rawJson.deductions,
+      amountReceived: rawJson.amountReceived ?? rawJson.amount_received,
+    };
+
+    const parsed = SarvamReconcileToolSchema.safeParse(normalizedInput);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid reconcile tool input." },
+        {
+          error: "Invalid reconcile tool input.",
+          details: parsed.error.flatten().fieldErrors,
+        },
         { status: 400, headers: CORS_HEADERS }
       );
     }
 
     const d = parsed.data;
+    let baseWeight = d.grossWeight!;
+    let baseWeightUnit: WeightUnit;
+    if (d.weightUnit === "mann" || d.weightUnit === "bori" || d.weightUnit === "moota") {
+      baseWeight = convertMandiUnit(baseWeight, d.weightUnit, "kg");
+      baseWeightUnit = "kg";
+    } else {
+      baseWeightUnit = d.weightUnit;
+    }
+
+    const baseRateUnit: WeightUnit =
+      d.rateUnit === "kg" || d.rateUnit === "tonne" ? d.rateUnit : "quintal";
+
     const deductions: Array<{
       id: string;
       label: string;
@@ -80,10 +137,10 @@ export async function POST(req: NextRequest) {
       items: [
         {
           cropName: d.cropName,
-          grossWeight: d.grossWeight,
-          weightUnit: d.weightUnit,
-          ratePerUnit: d.ratePerUnit,
-          rateUnit: d.rateUnit,
+          grossWeight: baseWeight,
+          weightUnit: baseWeightUnit,
+          ratePerUnit: d.ratePerUnit!,
+          rateUnit: baseRateUnit,
         },
       ],
       deductions,
