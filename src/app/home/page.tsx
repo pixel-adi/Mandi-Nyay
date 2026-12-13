@@ -3,12 +3,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, Mic, TrendingDown, TrendingUp } from "lucide-react";
+import { CloudRain, MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useLocalSales } from "@/db/use-local-sales";
+import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
@@ -22,12 +23,15 @@ export default function FarmerHomePage() {
   const { t, locale } = useLocale();
   const rCopy = getRatesCopy(locale);
   const savedSales = useLocalSales();
+  const { savedChats } = useVoiceAgent();
+  const lastChat = savedChats[0];
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
   const recentTwo = savedSales.slice(0, 2);
   const carouselRef = useRef<HTMLDivElement>(null);
   const [activeCard, setActiveCard] = useState(0);
 
   const defaultMandi = getDefaultMandiForLocale(locale);
+  const [weatherAdvisory, setWeatherAdvisory] = useState<string | null>(null);
   const [ratesData, setRatesData] = useState<MandiRatesResponse>(() => ({
     mandi: defaultMandi,
     source: "benchmark",
@@ -53,6 +57,21 @@ export default function FarmerHomePage() {
       active = false;
     };
   }, [locale]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/weather?lat=${ratesData.mandi.lat}&lng=${ratesData.mandi.lng}`)
+      .then((r) => r.json())
+      .then((w: { available?: boolean; advisory?: string }) => {
+        if (active && w.available && w.advisory) {
+          setWeatherAdvisory(w.advisory);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ratesData.mandi.lat, ratesData.mandi.lng]);
 
   const intentPills = [
     { href: "/voice", dot: "bg-[#245C43]", label: t.home.intentNewSale },
@@ -126,6 +145,24 @@ export default function FarmerHomePage() {
             <Mic className="h-5 w-5" />
             <span>{t.home.startVoiceCta}</span>
           </Link>
+
+          {lastChat && (
+            <Link
+              href={`/voice?chat=${encodeURIComponent(lastChat.id)}`}
+              className="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--mn-primary)]/20 bg-[var(--mn-soft-green)] px-3.5 py-1.5 text-xs font-bold text-[var(--mn-primary)] hover:bg-[var(--mn-soft-green)]/80"
+            >
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {locale === "hi" ? "आगे जारी रखें: " : "Resume: "}
+                {lastChat.title}
+              </span>
+              {lastChat.outcomeLabel && (
+                <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px]">
+                  {lastChat.outcomeLabel}
+                </span>
+              )}
+            </Link>
+          )}
         </section>
 
         {/* Horizontal "Try Saying" Prompt Cards */}
@@ -282,6 +319,13 @@ export default function FarmerHomePage() {
                 );
               })}
             </div>
+
+            {weatherAdvisory && (
+              <div className="flex items-center gap-2 rounded-2xl bg-white/80 px-3 py-2 text-[11px] font-semibold text-[var(--mn-dark-text)]">
+                <CloudRain className="h-3.5 w-3.5 shrink-0 text-[#1F5F8B]" />
+                <span>{weatherAdvisory}</span>
+              </div>
+            )}
           </div>
 
         {/* Recent Torn-Paper Receipts */}

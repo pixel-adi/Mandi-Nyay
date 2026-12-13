@@ -6,8 +6,10 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
-import { loadLocalSales } from "@/db/local-history";
+import { loadLocalSales, type SavedSaleRecord } from "@/db/local-history";
 import { formatINRCompact } from "@/lib/finance/format-inr";
+import type { SaleDraft, TransactionEvent } from "@/transactions/events";
+import { createEmptyDraft } from "@/transactions/reducer";
 import { runLocalVoiceOrchestration } from "./local-orchestrator";
 import type { reconcileSale } from "@/finance/engine";
 import type { ApmcAlert } from "@/finance/types";
@@ -15,7 +17,6 @@ import type {
   VoiceMandiRateContext,
   VoiceUnitConversionResult,
 } from "@/app/api/voice/orchestrate/route";
-import type { TransactionEvent } from "@/transactions/events";
 import type {
   SarvamSessionConfigResponse,
   TranscriptEntry,
@@ -29,6 +30,13 @@ export interface SavedVoiceChat {
   title: string;
   updatedAt: string;
   transcripts: TranscriptEntry[];
+  draft?: SaleDraft;
+  liveBreakdown?: ReconciliationBreakdown | null;
+  mandiRateContext?: VoiceMandiRateContext | null;
+  unitConversion?: VoiceUnitConversionResult | null;
+  apmcAlerts?: ApmcAlert[];
+  weightCutPct?: number;
+  outcomeLabel?: string;
 }
 
 interface BrowserSpeechRecognitionResultEvent {
@@ -81,6 +89,8 @@ interface VoiceContextValue {
   clearTranscripts: () => void;
   startNewChat: () => void;
   loadChat: (chatId: string) => void;
+  deleteChat: (chatId: string) => void;
+  seedChatFromSale: (sale: SavedSaleRecord) => void;
   speakText: (text: string, overrideLocale?: Locale) => void;
   simulateUserTranscript: (content: string) => void;
 }
@@ -100,7 +110,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
 
   const { locale } = useLocale();
-  const { draft, dispatchEvents } = useTransactionDraft();
+  const { draft, dispatchEvents, resetDraft } = useTransactionDraft();
   const draftRef = useRef(draft);
   useEffect(() => {
     draftRef.current = draft;
@@ -564,11 +574,26 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     const title = firstUser
       ? firstUser.slice(0, 42) + (firstUser.length > 42 ? "…" : "")
       : "Voice Hisaab";
+    const diffNum = liveBreakdown ? Number(liveBreakdown.difference) : 0;
+    const outcomeLabel = liveBreakdown
+      ? liveBreakdown.outcome === "MATCHED"
+        ? "Matched"
+        : diffNum > 1
+          ? `${formatINRCompact(diffNum)} Due`
+          : formatINRCompact(liveBreakdown.expectedPayment)
+      : undefined;
     const entry: SavedVoiceChat = {
       id: activeChatId,
       title,
       updatedAt: new Date().toISOString(),
       transcripts,
+      draft: draftRef.current,
+      liveBreakdown,
+      mandiRateContext,
+      unitConversion,
+      apmcAlerts,
+      weightCutPct,
+      outcomeLabel,
     };
     const tId = window.setTimeout(() => {
       setSavedChats((prev) => {
@@ -582,12 +607,85 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       });
     }, 0);
     return () => window.clearTimeout(tId);
-  }, [transcripts, activeChatId]);
+  }, [
+    transcripts,
+    activeChatId,
+    liveBreakdown,
+    mandiRateContext,
+    unitConversion,
+    apmcAlerts,
+    weightCutPct,
+  ]);
+
+  const syncDraftToTransactionContext = useCallback(
+    (restoredDraft: SaleDraft) => {
+      const now = new Date().toISOString();
+      resetDraft();
+      const evs: TransactionEvent[] = [];
+      if (restoredDraft.cropName?.value) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "cropName",
+          value: restoredDraft.cropName.value,
+          source: restoredDraft.cropName.source,
+          timestamp: now,
+        });
+      }
+      if (restoredDraft.grossWeight?.value) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "grossWeight",
+          value: restoredDraft.grossWeight.value,
+          source: restoredDraft.grossWeight.source,
+          timestamp: now,
+        });
+      }
+      if (restoredDraft.weightUnit?.value) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "weightUnit",
+          value: restoredDraft.weightUnit.value,
+          source: restoredDraft.weightUnit.source,
+          timestamp: now,
+        });
+      }
+      if (restoredDraft.ratePerUnit?.value) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "ratePerUnit",
+          value: restoredDraft.ratePerUnit.value,
+          source: restoredDraft.ratePerUnit.source,
+          timestamp: now,
+        });
+      }
+      if (restoredDraft.rateUnit?.value) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "rateUnit",
+          value: restoredDraft.rateUnit.value,
+          source: restoredDraft.rateUnit.source,
+          timestamp: now,
+        });
+      }
+      for (const ded of restoredDraft.deductions) {
+        evs.push({ type: "SALE_DEDUCTION_ADDED", deduction: ded, timestamp: now });
+      }
+      for (const pay of restoredDraft.payments) {
+        evs.push({ type: "SALE_PAYMENT_ADDED", payment: pay, timestamp: now });
+      }
+      if (evs.length > 0) {
+        dispatchEvents(evs);
+      }
+    },
+    [dispatchEvents, resetDraft]
+  );
 
   const startNewChat = useCallback(() => {
     clearTranscripts();
+    resetDraft();
+    draftRef.current = createEmptyDraft();
     setActiveChatId(`chat_${Date.now()}`);
-  }, [clearTranscripts]);
+  }, [clearTranscripts, resetDraft]);
 
   const loadChat = useCallback(
     (chatId: string) => {
@@ -596,8 +694,75 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       clearTranscripts();
       setActiveChatId(target.id);
       setTranscripts(target.transcripts);
+
+      if (target.draft && target.liveBreakdown !== undefined) {
+        draftRef.current = target.draft;
+        syncDraftToTransactionContext(target.draft);
+        setLiveBreakdown(target.liveBreakdown ?? null);
+        setMandiRateContext(target.mandiRateContext ?? null);
+        setUnitConversion(target.unitConversion ?? null);
+        setApmcAlerts(target.apmcAlerts ?? []);
+        setWeightCutPct(target.weightCutPct ?? 0);
+        return;
+      }
+
+      // Replay legacy chats without saved state
+      let replayDraft = createEmptyDraft();
+      let lastRes: ReturnType<typeof runLocalVoiceOrchestration> | null = null;
+      for (const entry of target.transcripts) {
+        if (entry.role === "user") {
+          lastRes = runLocalVoiceOrchestration({
+            transcript: entry.content,
+            locale,
+            draft: replayDraft,
+          });
+          replayDraft = lastRes.nextDraft;
+        }
+      }
+      draftRef.current = replayDraft;
+      syncDraftToTransactionContext(replayDraft);
+      if (lastRes) {
+        setLiveBreakdown(lastRes.liveBreakdown);
+        setMandiRateContext(lastRes.mandiRateContext);
+        setUnitConversion(lastRes.unitConversion);
+        setApmcAlerts(lastRes.apmcAlerts);
+        setWeightCutPct(lastRes.weightCutPct);
+      }
     },
-    [clearTranscripts, savedChats]
+    [clearTranscripts, locale, savedChats, syncDraftToTransactionContext]
+  );
+
+  const deleteChat = useCallback(
+    (chatId: string) => {
+      setSavedChats((prev) => {
+        const next = prev.filter((c) => c.id !== chatId);
+        try {
+          window.localStorage.setItem(VOICE_CHATS_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+      if (activeChatId === chatId) {
+        startNewChat();
+      }
+    },
+    [activeChatId, startNewChat]
+  );
+
+  const seedChatFromSale = useCallback(
+    (sale: SavedSaleRecord) => {
+      if (sale.voiceChatId && savedChats.some((c) => c.id === sale.voiceChatId)) {
+        loadChat(sale.voiceChatId);
+        return;
+      }
+      clearTranscripts();
+      resetDraft();
+      const seedPrompt = `${sale.weightLabel ?? "25 quintal"} ${sale.cropName.split("(")[0].trim()} ${sale.rateLabel ? `at ${sale.rateLabel}` : ""}, received ₹${sale.breakdown.totalReceived}`;
+      setActiveChatId(`chat_${Date.now()}`);
+      appendTranscript("user", seedPrompt);
+    },
+    [appendTranscript, clearTranscripts, loadChat, resetDraft, savedChats]
   );
 
   const clearAutoSaveFlag = useCallback(() => {
@@ -651,6 +816,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         clearTranscripts,
         startNewChat,
         loadChat,
+        deleteChat,
+        seedChatFromSale,
         speakText,
         simulateUserTranscript,
       }}

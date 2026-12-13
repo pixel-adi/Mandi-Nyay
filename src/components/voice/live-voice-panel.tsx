@@ -12,6 +12,7 @@ import {
   Calculator,
   Camera,
   Send,
+  Trash2,
   TrendingUp,
   Volume2,
   MessageSquare,
@@ -28,7 +29,8 @@ import { ProvenanceBadge } from "@/components/ui/provenance-badge";
 import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import { saveLocalSale } from "@/db/local-history";
+import { loadLocalSales, saveLocalSale } from "@/db/local-history";
+import { reconcileSale } from "@/finance/engine";
 import { compareReceiptWithDraft, type ReceiptFieldComparison } from "@/receipts/comparator";
 import { getRateHealthTier } from "@/lib/rates/mandi-rates";
 import { formatINRCompact } from "@/lib/finance/format-inr";
@@ -79,6 +81,8 @@ export function LiveVoicePanel() {
     toggleMute,
     startNewChat,
     loadChat,
+    deleteChat,
+    seedChatFromSale,
     speakText,
     simulateUserTranscript,
   } = useVoiceAgent();
@@ -94,6 +98,27 @@ export function LiveVoicePanel() {
       void startSession();
     }
   }, [isConfigured, startSession, state]);
+
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkHandledRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const chatParam = params.get("chat");
+    const saleParam = params.get("sale");
+    if (chatParam && savedChats.length > 0) {
+      deepLinkHandledRef.current = true;
+      const tId = window.setTimeout(() => loadChat(chatParam), 0);
+      return () => window.clearTimeout(tId);
+    }
+    if (saleParam) {
+      const targetSale = loadLocalSales().find((s) => s.id === saleParam);
+      if (targetSale) {
+        deepLinkHandledRef.current = true;
+        const tId = window.setTimeout(() => seedChatFromSale(targetSale), 0);
+        return () => window.clearTimeout(tId);
+      }
+    }
+  }, [savedChats, loadChat, seedChatFromSale]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -125,6 +150,7 @@ export function LiveVoicePanel() {
           weightLabel: data.weightLabel,
           rateLabel: data.rateLabel,
           receiptSource: "voice",
+          voiceChatId: activeChatId,
           breakdown: data.breakdown,
           source: "local-trial",
         });
@@ -137,10 +163,48 @@ export function LiveVoicePanel() {
         setReconciliation(data.breakdown);
         router.push("/reconcile");
       }
+    } catch {
+      if (liveBreakdown) {
+        const saleId = `sale_${Date.now()}`;
+        saveLocalSale({
+          id: saleId,
+          cropName: draft.cropName?.value ?? "Crop Sale",
+          createdAt: new Date().toISOString(),
+          weightLabel: draft.grossWeight?.value
+            ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "quintal"}`
+            : undefined,
+          rateLabel: draft.ratePerUnit?.value
+            ? `₹${draft.ratePerUnit.value}/${draft.rateUnit?.value ?? "quintal"}`
+            : undefined,
+          receiptSource: "voice",
+          voiceChatId: activeChatId,
+          breakdown: liveBreakdown,
+          source: "local-trial",
+        });
+        window.dispatchEvent(new Event("mandi-nyay-history-change"));
+        setReconciliation(liveBreakdown);
+        router.push("/reconcile");
+      } else if (draft.grossWeight?.value && draft.ratePerUnit?.value) {
+        const localBd = reconcileSale({
+          items: [
+            {
+              cropName: draft.cropName?.value ?? "Crop Sale",
+              grossWeight: draft.grossWeight.value,
+              weightUnit: draft.weightUnit?.value ?? "quintal",
+              ratePerUnit: draft.ratePerUnit.value,
+              rateUnit: draft.rateUnit?.value ?? "quintal",
+            },
+          ],
+          deductions: draft.deductions,
+          payments: draft.payments,
+        });
+        setReconciliation(localBd);
+        router.push("/reconcile");
+      }
     } finally {
       setCalculating(false);
     }
-  }, [dispatchEvent, draft, router, setReconciliation]);
+  }, [activeChatId, dispatchEvent, draft, liveBreakdown, router, setReconciliation]);
 
   useEffect(() => {
     if (autoSaveRequested && !calculating) {
@@ -1096,7 +1160,7 @@ export function LiveVoicePanel() {
             ) : (
               <ul className="max-h-72 space-y-2 overflow-y-auto">
                 {savedChats.map((c) => (
-                  <li key={c.id}>
+                  <li key={c.id} className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1104,16 +1168,31 @@ export function LiveVoicePanel() {
                         setShowChatsSheet(false);
                       }}
                       className={cn(
-                        "flex w-full items-center justify-between rounded-2xl p-3.5 text-left cursor-pointer",
+                        "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl p-3.5 text-left cursor-pointer",
                         c.id === activeChatId
                           ? "bg-[var(--mn-soft-green)] font-bold text-[var(--mn-primary)]"
                           : "bg-[var(--mn-background)] text-[var(--mn-dark-text)]"
                       )}
                     >
                       <span className="truncate text-sm">{c.title}</span>
-                      <span className="shrink-0 text-xs text-[var(--mn-muted-text)]">
-                        {c.transcripts.length} msgs
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {c.outcomeLabel && (
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
+                            {c.outcomeLabel}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-[var(--mn-muted-text)]">
+                          {c.transcripts.length}
+                        </span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete saved chat"
+                      onClick={() => deleteChat(c.id)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-background)] text-[var(--mn-danger)]/80 hover:bg-[var(--mn-danger-soft)] cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </li>
                 ))}

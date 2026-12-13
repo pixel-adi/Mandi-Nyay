@@ -40,6 +40,31 @@ export default function MandiRatesPage() {
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [pincode, setPincode] = useState("");
+  const [pincodeNote, setPincodeNote] = useState<string | null>(null);
+
+  const handlePincodeLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = pincode.replace(/\D/g, "");
+    if (clean.length !== 6) return;
+    setPincodeNote(null);
+    try {
+      const res = await fetch(`/api/mandi-by-pincode?pincode=${clean}`);
+      const json = (await res.json()) as {
+        mandi?: { id: string; name: string };
+        district?: string;
+        error?: string;
+      };
+      if (res.ok && json.mandi) {
+        setSelectedMandiId(json.mandi.id);
+        setPincodeNote(`${json.district ?? ""} → ${json.mandi.name}`);
+      } else {
+        setPincodeNote(json.error ?? "Pincode not found");
+      }
+    } catch {
+      setPincodeNote("Offline — choose mandi below");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -184,6 +209,27 @@ export default function MandiRatesPage() {
                 <span>{locating ? rCopy.detecting : rCopy.detectGps}</span>
               </button>
             </div>
+
+            <form onSubmit={handlePincodeLookup} className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value)}
+                placeholder={locale === "hi" ? "पिनकोड से मंडी खोजें (जैसे 452001)" : "Find mandi by 6-digit pincode"}
+                className="min-h-9 flex-1 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-3 text-xs text-[var(--mn-dark-text)] placeholder:text-[var(--mn-muted-text)]"
+              />
+              <button
+                type="submit"
+                className="min-h-9 rounded-xl bg-[var(--mn-soft-green)] px-3 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
+              >
+                {locale === "hi" ? "खोजें" : "Go"}
+              </button>
+            </form>
+            {pincodeNote && (
+              <p className="text-[11px] font-semibold text-[var(--mn-primary)]">{pincodeNote}</p>
+            )}
 
             <button
               type="button"

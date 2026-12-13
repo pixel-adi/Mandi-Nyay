@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, AlertTriangle, Receipt, Trash2 } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Mic, Receipt, Trash2 } from "lucide-react";
 import type { ReconciliationBreakdown } from "@/finance/types";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,7 @@ interface PaperReceiptCardProps {
   compact?: boolean;
   onClick?: () => void;
   onDelete?: () => void;
+  onContinueVoice?: () => void;
 }
 
 function formatINR(value: string): string {
@@ -37,6 +38,7 @@ export function PaperReceiptCard({
   compact = false,
   onClick,
   onDelete,
+  onContinueVoice,
 }: PaperReceiptCardProps) {
   const { t } = useLocale();
   const outcomeMeta = t.reconcile.outcomes[breakdown.outcome];
@@ -68,6 +70,20 @@ export function PaperReceiptCard({
             <span className="text-[11px] font-medium text-[var(--mn-muted-text)]">
               {formattedDate}
             </span>
+            {onContinueVoice && (
+              <button
+                type="button"
+                aria-label="Continue in Voice"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onContinueVoice();
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--mn-soft-green)] px-2 text-[11px] font-bold text-[var(--mn-primary)] hover:bg-[var(--mn-primary)] hover:text-white cursor-pointer"
+              >
+                <Mic className="h-3 w-3" />
+                <span>Voice</span>
+              </button>
+            )}
             {onDelete && (
               <button
                 type="button"

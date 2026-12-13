@@ -339,6 +339,13 @@ export default function HistoryPage() {
                     rateLabel={item.rateLabel}
                     breakdown={item.breakdown}
                     onDelete={() => handleDelete(item.id)}
+                    onContinueVoice={() => {
+                      if (item.voiceChatId) {
+                        router.push(`/voice?chat=${encodeURIComponent(item.voiceChatId)}`);
+                      } else {
+                        router.push(`/voice?sale=${encodeURIComponent(item.id)}`);
+                      }
+                    }}
                     onClick={() => {
                       dispatchEvent({
                         type: "SALE_FIELD_UPDATED",

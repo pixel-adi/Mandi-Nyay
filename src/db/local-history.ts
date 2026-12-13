@@ -10,6 +10,7 @@ export interface SavedSaleRecord {
   weightLabel?: string;
   rateLabel?: string;
   receiptSource?: "voice" | "receipt" | "manual";
+  voiceChatId?: string;
   breakdown: ReconciliationBreakdown;
   source: "local-trial" | "supabase";
 }
