@@ -6,6 +6,7 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { pickNaturalVoice } from "@/lib/i18n/tts-client";
 import { loadLocalSales, type SavedSaleRecord } from "@/db/local-history";
 import { formatINRCompact } from "@/lib/finance/format-inr";
 import type { SaleDraft, TransactionEvent } from "@/transactions/events";
@@ -190,9 +191,12 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
             return;
           }
           if ("speechSynthesis" in window) {
+            const langCode = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
             const u = new SpeechSynthesisUtterance(text);
-            u.lang = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
-            u.rate = 0.95;
+            u.lang = langCode;
+            const voice = pickNaturalVoice(langCode);
+            if (voice) u.voice = voice;
+            u.rate = 0.96;
             u.onend = finishSpeaking;
             u.onerror = finishSpeaking;
             window.speechSynthesis.speak(u);
@@ -202,9 +206,12 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         })
         .catch(() => {
           if (!isLiveSarvamRef.current && "speechSynthesis" in window) {
+            const langCode = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
             const u = new SpeechSynthesisUtterance(text);
-            u.lang = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
-            u.rate = 0.95;
+            u.lang = langCode;
+            const voice = pickNaturalVoice(langCode);
+            if (voice) u.voice = voice;
+            u.rate = 0.96;
             u.onend = finishSpeaking;
             u.onerror = finishSpeaking;
             window.speechSynthesis.speak(u);

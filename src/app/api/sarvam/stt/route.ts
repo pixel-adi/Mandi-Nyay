@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSarvamApiKey } from "@/lib/sarvam-key";
 
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  const apiKey = getSarvamApiKey();
   if (!apiKey) {
     return NextResponse.json(
       { error: "SARVAM_API_KEY is not configured." },
