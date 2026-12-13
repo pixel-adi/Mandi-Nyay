@@ -4,9 +4,39 @@ import { isSupportedLocale, type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 
 const TtsRequestSchema = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().min(1).max(600),
   locale: z.string().optional(),
 });
+
+async function requestSarvamTts(
+  apiKey: string,
+  text: string,
+  targetLanguageCode: string,
+  model: string,
+  speaker: string
+): Promise<string | null> {
+  const upstream = await fetch("https://api.sarvam.ai/text-to-speech", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "api-subscription-key": apiKey,
+    },
+    body: JSON.stringify({
+      text,
+      inputs: [text],
+      target_language_code: targetLanguageCode,
+      speaker,
+      model,
+      pace: 0.96,
+      enable_preprocessing: true,
+    }),
+    signal: AbortSignal.timeout(4500),
+  });
+
+  if (!upstream.ok) return null;
+  const data = (await upstream.json()) as { audios?: string[] };
+  return data.audios?.[0] ?? null;
+}
 
 export async function POST(req: NextRequest) {
   const apiKey = process.env.SARVAM_API_KEY?.trim();
@@ -27,29 +57,12 @@ export async function POST(req: NextRequest) {
         : "hi";
     const targetLanguageCode = SPEECH_LANG_MAP[locale] ?? "hi-IN";
 
-    const upstream = await fetch("https://api.sarvam.ai/text-to-speech", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": apiKey,
-      },
-      body: JSON.stringify({
-        inputs: [parsed.data.text],
-        target_language_code: targetLanguageCode,
-        speaker: "anushka",
-        model: "bulbul:v2",
-        pace: 0.95,
-        enable_preprocessing: true,
-      }),
-      signal: AbortSignal.timeout(4000),
-    });
+    // Try natural bulbul:v3 voice first, then classic v2 fallback
+    const audioBase64 =
+      (await requestSarvamTts(apiKey, parsed.data.text, targetLanguageCode, "bulbul:v3", "ritu")) ??
+      (await requestSarvamTts(apiKey, parsed.data.text, targetLanguageCode, "bulbul:v3", "shubh")) ??
+      (await requestSarvamTts(apiKey, parsed.data.text, targetLanguageCode, "bulbul:v2", "anushka"));
 
-    if (!upstream.ok) {
-      return NextResponse.json({ fallback: true }, { status: 200 });
-    }
-
-    const data = (await upstream.json()) as { audios?: string[] };
-    const audioBase64 = data.audios?.[0];
     if (!audioBase64) {
       return NextResponse.json({ fallback: true }, { status: 200 });
     }

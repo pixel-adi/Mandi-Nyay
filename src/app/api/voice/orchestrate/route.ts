@@ -224,6 +224,9 @@ export async function POST(req: NextRequest) {
       shouldPromptPhoto: base.shouldPromptReceiptPhoto,
       unitConversion: base.unitConversion,
       partialCropName: cropName,
+      hasWeight: Boolean(base.nextDraft.grossWeight?.value),
+      hasRate: Boolean(base.nextDraft.ratePerUnit?.value),
+      hasPayment: base.nextDraft.payments.length > 0,
     });
 
     return NextResponse.json({

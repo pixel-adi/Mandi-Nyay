@@ -123,7 +123,7 @@ export function normalizeIndianNumbers(raw: string): string {
 function normalizeExtendedUnit(raw: string): ExtendedMandiUnit {
   const lower = raw.toLowerCase();
   if (/tonne|ton|टन/.test(lower)) return "tonne";
-  if (/quintal|qtl|\bq\b|क्विंटल/.test(lower)) return "quintal";
+  if (/qu?i[nc]*t[ae]?l|qtl|\bq\b|क्विंटल/.test(lower)) return "quintal";
   if (/mann|man|maund|मन/.test(lower)) return "mann";
   if (/bori|bag|bags|बोरी/.test(lower)) return "bori";
   if (/moota|mota|मूटा/.test(lower)) return "moota";
@@ -220,7 +220,7 @@ export function extractEventsFromTranscript(
   // 2. Weight + unit detection (including regional mann/bori/moota)
   let detectedWeightKg: number | null = null;
   const weightMatch = transcript.match(
-    /(\d+(?:,\d+)*(?:\.\d+)?)\s*(quintals?|qtl|tonnes?|tons?|kg|kilo|kilograms?|mann|man|maund|bori|bags?|moota|क्विंटल|किलो|टन|मन|बोरी|मूटा)(?!\s*(?:deducted|cut|kadta|karda|कटा|कड़ता|वजा))/i
+    /(\d+(?:,\d+)*(?:\.\d+)?)\s*(qu?i[nc]*t[ae]?l?s?|qtl|tonnes?|tons?|kg|kilo|kilograms?|mann|man|maund|bori|bags?|moota|क्विंटल|किलो|टन|मन|बोरी|मूटा)(?!\s*(?:deducted|cut|kadta|karda|कटा|कड़ता|वजा))/i
   );
   if (weightMatch) {
     const extUnit = normalizeExtendedUnit(weightMatch[2]);
@@ -250,13 +250,13 @@ export function extractEventsFromTranscript(
     );
   }
 
-  // 3. Rate detection (supports English, Hindi, and Marathi phrasing)
+  // 3. Rate detection (supports English, Hindi, Marathi, and common typos like "in 1800 per quicntal")
   const rateMatch =
     transcript.match(
-      /(?:₹|rs\.?|rupees?|rate(?:\s+(?:is|was|of))?|sold\s+(?:at|for)|at|@|भाव|दर|दराने|दरात)\s*[:\-]?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|प्रती|प्रति|ka bhav|mein|me|ला)?\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(?:₹|rs\.?|rupees?|rate(?:\s+(?:is|was|of))?|sold\s+(?:at|for)|in|at|@|भाव|दर|दराने|दरात)\s*[:\-]?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|प्रती|प्रति|ka bhav|mein|me|ला)?\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     ) ??
     transcript.match(
-      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|दरात|चा भाव|प्रती|प्रति|ka bhav|mein becha|me becha|ला विकले|मध्ये विकले)\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|दरात|चा भाव|प्रती|प्रति|ka bhav|mein becha|me becha|ला विकले|मध्ये विकले)\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     );
   let matchedRate = false;
   if (rateMatch && Number(cleanNumber(rateMatch[1])) >= 20) {

@@ -161,6 +161,9 @@ export function buildVoiceAssistantReply(params: {
   shouldPromptPhoto: boolean;
   unitConversion: VoiceUnitConversionResult | null;
   partialCropName?: string;
+  hasWeight?: boolean;
+  hasRate?: boolean;
+  hasPayment?: boolean;
 }): string {
   const copy = LOCALE_COPY[params.locale] ?? LOCALE_COPY.en;
   const parts: string[] = [];
@@ -204,7 +207,15 @@ export function buildVoiceAssistantReply(params: {
     const paid = formatINRCompact(params.breakdown.totalReceived);
     const diff = formatINRCompact(params.breakdown.difference);
 
-    if (params.breakdown.outcome === "MATCHED") {
+    if (params.hasPayment === false) {
+      parts.push(
+        params.locale === "hi"
+          ? `कुल ${exp} बनते हैं। आपको कितने पैसे मिले?`
+          : params.locale === "mr"
+            ? `एकूण ${exp} होतात. तुम्हाला किती पैसे मिळाले?`
+            : `Total comes to ${exp}. How much did the buyer pay you?`
+      );
+    } else if (params.breakdown.outcome === "MATCHED") {
       parts.push(copy.matchedLine(exp, paid));
     } else if (params.breakdown.outcome !== "MISSING_INFORMATION") {
       parts.push(copy.breakdownLine(exp, paid, diff));
@@ -214,7 +225,22 @@ export function buildVoiceAssistantReply(params: {
       parts.push(params.breakdown.apmcAlerts[0].message);
     }
   } else if (params.partialCropName && !params.unitConversion) {
-    parts.push(copy.askMissingRatePay(params.partialCropName));
+    const cleanCrop = params.partialCropName.split("(")[0].trim();
+    if (params.hasWeight && !params.hasRate) {
+      parts.push(
+        params.locale === "hi"
+          ? `${cleanCrop} का वजन नोट हो गया। किस भाव से बेचा और कितने पैसे मिले?`
+          : `Got ${cleanCrop} weight. What rate per quintal and how much did you receive?`
+      );
+    } else if (!params.hasWeight && params.hasRate) {
+      parts.push(
+        params.locale === "hi"
+          ? `${cleanCrop} का भाव नोट हो गया। कितना वजन बेचा और कितने पैसे मिले?`
+          : `Got ${cleanCrop} rate. How many quintals did you sell and how much was paid?`
+      );
+    } else {
+      parts.push(copy.askMissingRatePay(cleanCrop));
+    }
   }
 
   if (params.shouldPromptPhoto) {
@@ -346,7 +372,7 @@ export function runLocalVoiceOrchestration(params: {
   const apmcAlerts = liveBreakdown?.apmcAlerts ?? [];
   const shouldPromptReceiptPhoto =
     detectedIntent === "upload_receipt" ||
-    liveBreakdown?.outcome === "UNEXPLAINED_SHORTFALL" ||
+    (nextDraft.payments.length > 0 && liveBreakdown?.outcome === "UNEXPLAINED_SHORTFALL") ||
     weightCutPct > 2 ||
     apmcAlerts.length > 0;
 
@@ -363,6 +389,9 @@ export function runLocalVoiceOrchestration(params: {
     shouldPromptPhoto: shouldPromptReceiptPhoto,
     unitConversion,
     partialCropName: cropName,
+    hasWeight: Boolean(nextDraft.grossWeight?.value),
+    hasRate: Boolean(nextDraft.ratePerUnit?.value),
+    hasPayment: nextDraft.payments.length > 0,
   });
 
   return {
