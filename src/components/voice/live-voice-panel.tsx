@@ -652,39 +652,6 @@ export function LiveVoicePanel() {
             </div>
           </div>
 
-          {/* Live 5-Pill Slot Strip */}
-          <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {[
-              { key: "crop", emoji: "🌾", label: draft.cropName?.value?.split("(")[0].trim() || (locale === "hi" ? "फसल" : "Crop"), filled: Boolean(draft.cropName?.value) },
-              { key: "weight", emoji: "⚖️", label: draft.grossWeight?.value ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "q"}` : (locale === "hi" ? "वजन" : "Weight"), filled: Boolean(draft.grossWeight?.value) },
-              { key: "rate", emoji: "💰", label: draft.ratePerUnit?.value ? `₹${draft.ratePerUnit.value}` : (locale === "hi" ? "भाव" : "Rate"), filled: Boolean(draft.ratePerUnit?.value) },
-              { key: "cuts", emoji: "✂️", label: draft.deductions.length > 0 ? `${draft.deductions.length} ${locale === "hi" ? "कटौती" : "Cuts"}` : (locale === "hi" ? "कटौती" : "Cuts"), filled: draft.deductions.length > 0 },
-              { key: "paid", emoji: "💵", label: firstPayment?.amount ? formatINRCompact(firstPayment.amount) : (locale === "hi" ? "मिले" : "Paid"), filled: Boolean(firstPayment?.amount) },
-            ].map((slot) => (
-              <span
-                key={slot.key}
-                className={cn(
-                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
-                  slot.filled
-                    ? "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                    : "border border-dashed border-[var(--mn-warm-accent)]/60 bg-[var(--mn-surface)] text-[var(--mn-muted-text)]"
-                )}
-              >
-                {slot.emoji} {slot.filled ? "✓ " : ""}
-                {slot.label}
-              </span>
-            ))}
-            {filledCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowDetailsTable((v) => !v)}
-                className="shrink-0 rounded-full bg-[var(--mn-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--mn-dark-text)] shadow-xs cursor-pointer"
-              >
-                {locale === "hi" ? "विवरण" : "Details"} {filledCount}/6 {showDetailsTable ? "▴" : "▾"}
-              </button>
-            )}
-          </div>
-
           {errorMessage && (
             <div
               role="alert"
@@ -820,42 +787,50 @@ export function LiveVoicePanel() {
             <div ref={chatEndRef} />
           </div>
 
-          {/* STATIC LIVE CARD BELOW CONVERSATION (Never moves chat bubbles) */}
-          {(liveBreakdown ||
+          {/* UNIFIED MINI-PARCHI STATIC CARD BELOW CONVERSATION (Never moves chat, never clips) */}
+          {(filledCount > 0 ||
+            liveBreakdown ||
             mandiRateContext ||
             unitConversion ||
             sanityWarnings.length > 0 ||
-            receiptConflicts.length > 0 ||
-            (filledCount > 0 && showDetailsTable)) && (
-            <div className="shrink-0 mb-2 max-h-56 overflow-y-auto rounded-3xl border border-black/[0.06] bg-[var(--mn-surface)] p-3.5 text-xs shadow-xs space-y-2">
-              {/* Compact Header: Live Label + Mandi Rate + Fairness Pill */}
+            receiptConflicts.length > 0) && (
+            <div className="shrink-0 mb-2 rounded-3xl border border-black/[0.06] bg-[var(--mn-surface)] p-3.5 text-xs shadow-xs space-y-2">
+              {/* Row 1: Unified Context Line (Crop • Weight • Rate) + Single Traffic-Light Status */}
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[var(--mn-dark-text)]">
-                  {locale === "hi" ? "लाइव हिसाब" : "Live Hisaab"}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {mandiRateContext && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
-                      <TrendingUp className="h-3 w-3" />
-                      {mandiRateContext.mandiName}: {formatINRCompact(mandiRateContext.modalPrice)}/q
-                    </span>
-                  )}
-                  {weightCutPct > 2 && (
-                    <span className="rounded-full bg-[var(--mn-danger-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mn-danger)]">
-                      {weightCutPct}% {locale === "hi" ? "कटौती" : "cut"}
-                    </span>
-                  )}
-                </div>
+                <p className="truncate font-bold text-[var(--mn-dark-text)]">
+                  {[
+                    draft.cropName?.value ? `🌾 ${draft.cropName.value.split("(")[0].trim()}` : null,
+                    draft.grossWeight?.value
+                      ? `${draft.grossWeight.value} ${draft.weightUnit?.value === "quintal" ? "q" : draft.weightUnit?.value ?? "q"}`
+                      : null,
+                    draft.ratePerUnit?.value ? `₹${Number(draft.ratePerUnit.value).toLocaleString("en-IN")}/q` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" • ") || (locale === "hi" ? "लाइव हिसाब" : "Live Hisaab")}
+                </p>
+                {weightCutPct > 2 ? (
+                  <span className="shrink-0 rounded-full bg-[var(--mn-danger-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-danger)]">
+                    {weightCutPct}% {locale === "hi" ? "कटौती" : "cut"}
+                  </span>
+                ) : mandiRateContext?.belowMsp ? (
+                  <span className="shrink-0 rounded-full bg-[var(--mn-warm-accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[#6E470C]">
+                    ⚠ {locale === "hi" ? "MSP से कम" : "Below MSP"}
+                  </span>
+                ) : mandiRateContext ? (
+                  <span className="shrink-0 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
+                    ✓ {locale === "hi" ? "सही भाव" : "Fair Rate"}
+                  </span>
+                ) : null}
               </div>
 
-              {/* 3-Number Static Summary */}
+              {/* Row 2: 3 Big Money Numbers */}
               {liveBreakdown && (
                 <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-2.5 text-center tabular-nums">
                   <div>
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
                       {locale === "hi" ? "मिलने थे" : "Payable"}
                     </p>
-                    <p className="text-sm font-extrabold text-[var(--mn-primary)]">
+                    <p className="text-base font-extrabold text-[var(--mn-primary)]">
                       {formatINRCompact(liveBreakdown.expectedPayment)}
                     </p>
                   </div>
@@ -863,15 +838,15 @@ export function LiveVoicePanel() {
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
                       {locale === "hi" ? "मिले" : "Paid"}
                     </p>
-                    <p className="text-sm font-extrabold text-[var(--mn-dark-text)]">
+                    <p className="text-base font-extrabold text-[var(--mn-dark-text)]">
                       {formatINRCompact(liveBreakdown.totalReceived)}
                     </p>
                   </div>
                   <div>
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "अंतर" : "Diff"}
+                      {locale === "hi" ? "बाकी" : "Due"}
                     </p>
-                    <p className="text-sm font-extrabold text-[var(--mn-danger)]">
+                    <p className="text-base font-extrabold text-[var(--mn-danger)]">
                       {formatINRCompact(liveBreakdown.difference)}
                     </p>
                   </div>
@@ -915,17 +890,6 @@ export function LiveVoicePanel() {
                 <div className="flex items-start gap-1.5 rounded-2xl bg-[var(--mn-danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--mn-danger)]">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{apmcAlerts[0].message}</span>
-                </div>
-              )}
-
-              {mandiRateContext?.belowMsp && mandiRateContext.mspFloor && (
-                <div className="flex items-center gap-1.5 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-3 py-1.5 text-[11px] font-semibold text-[#6E470C]">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {locale === "hi"
-                      ? `MSP (${formatINRCompact(mandiRateContext.mspFloor)}/q) से कम भाव`
-                      : `Below MSP (${formatINRCompact(mandiRateContext.mspFloor)}/q)`}
-                  </span>
                 </div>
               )}
 
@@ -992,31 +956,35 @@ export function LiveVoicePanel() {
                 </div>
               ))}
 
-              {filledCount > 0 && showDetailsTable && (
-                <div className="divide-y divide-black/[0.05] border-t border-black/[0.05] pt-1.5">
-                  <h3 className="pb-1 text-xs font-bold text-[var(--mn-primary)]">
-                    {t.voice.capturedTitle}
-                  </h3>
-                  {checklist.map((row) => (
-                    <div
-                      key={row.label}
-                      className="flex min-h-8 items-center justify-between gap-2 py-1 text-xs"
-                    >
-                      <span className="text-[var(--mn-muted-text)]">{row.label}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold tabular-nums text-[var(--mn-dark-text)]">
-                          {row.value ?? "—"}
-                        </span>
-                        {row.value && (
-                          <ProvenanceBadge
-                            kind={row.confirmed ? "confirmed" : "heard"}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {/* Row 3: Compact Footer (APMC Benchmark + Open Full Details Sheet) */}
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                <span className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-[var(--mn-muted-text)]">
+                  {mandiRateContext ? (
+                    <>
+                      <TrendingUp className="h-3 w-3 shrink-0 text-[var(--mn-primary)]" />
+                      <span className="truncate">
+                        {mandiRateContext.mandiName}: {formatINRCompact(mandiRateContext.modalPrice)}/q
+                        {mandiRateContext.mspFloor
+                          ? ` • MSP ${formatINRCompact(mandiRateContext.mspFloor)}`
+                          : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {locale === "hi" ? "सभी आंकड़े सुरक्षित" : "Live audit active"}
+                    </span>
+                  )}
+                </span>
+                {filledCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDetailsTable(true)}
+                    className="shrink-0 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-1 text-[11px] font-bold text-[var(--mn-primary)] cursor-pointer hover:bg-[var(--mn-primary)] hover:text-white transition-colors"
+                  >
+                    {locale === "hi" ? "पूरा विवरण" : "Details"} ({filledCount}/6) ↗
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -1163,6 +1131,81 @@ export function LiveVoicePanel() {
             </div>
           </div>
         </>
+      )}
+
+      {/* CAPTURED DETAILS BOTTOM SHEET (Unclipped Full 6-Row Table) */}
+      {showDetailsTable && filledCount > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.voice.capturedTitle}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[1px]"
+          onClick={() => setShowDetailsTable(false)}
+        >
+          <div
+            className="w-full max-w-[412px] rounded-t-3xl bg-[var(--mn-surface)] p-5 pb-7 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-[var(--mn-primary)]">
+                  {t.voice.capturedTitle}
+                </h3>
+                <span className="rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-xs font-bold text-[var(--mn-primary)]">
+                  {filledCount}/6
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDetailsTable(false)}
+                aria-label="Close details"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--mn-background)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="divide-y divide-black/[0.06]">
+              {checklist.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm"
+                >
+                  <span className="text-[var(--mn-muted-text)]">{row.label}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold tabular-nums text-[var(--mn-dark-text)]">
+                      {row.value ?? "—"}
+                    </span>
+                    {row.value && (
+                      <ProvenanceBadge kind={row.confirmed ? "confirmed" : "heard"} />
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDetailsTable(false)}
+                className="min-h-11 rounded-2xl bg-[var(--mn-background)] px-4 text-xs font-bold text-[var(--mn-dark-text)] cursor-pointer"
+              >
+                {locale === "hi" ? "बंद करें" : "Close"}
+              </button>
+              <Button
+                type="button"
+                disabled={calculating}
+                onClick={() => {
+                  setShowDetailsTable(false);
+                  confirmAllCaptured();
+                  void handleCalculateAndSave();
+                }}
+                className="min-h-11 flex-1 rounded-2xl"
+              >
+                <Calculator className="h-4 w-4" />
+                <span>{calculating ? "..." : t.voice.actions.calcAndSave}</span>
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* PAST CHATS DRAWER / SHEET */}

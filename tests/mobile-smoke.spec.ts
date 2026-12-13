@@ -69,6 +69,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     ).toBeVisible();
     await expect(page.getByText("Heard").first()).toBeVisible();
     await page
+      .getByRole("dialog", { name: "Captured Details" })
       .getByRole("button", { name: /Calculate & Save Receipt/i })
       .click();
     await expect(page).toHaveURL(/\/reconcile$/);
