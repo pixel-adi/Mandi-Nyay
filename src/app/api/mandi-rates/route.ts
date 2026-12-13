@@ -34,12 +34,20 @@ export async function GET(req: NextRequest) {
   }
 
   let liveRates: MandiCropRate[] | null = null;
-  const agmarknet = await fetchAgmarknetWithCache({
+  let agmarknet = await fetchAgmarknetWithCache({
     state: mandi.state,
     district: mandi.district,
     limit: 15,
     timeoutMs: 2500,
   });
+
+  if ((!agmarknet || agmarknet.records.length === 0) && mandi.id.startsWith("pin:")) {
+    agmarknet = await fetchAgmarknetWithCache({
+      state: mandi.state,
+      limit: 15,
+      timeoutMs: 2000,
+    });
+  }
 
   if (agmarknet && agmarknet.records.length > 0) {
     const seen = new Set<string>();

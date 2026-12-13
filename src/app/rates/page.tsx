@@ -15,7 +15,7 @@ import {
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { speakWithSarvamFallback, stopTtsPlayback } from "@/lib/i18n/tts-client";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
   APMC_MANDIS,
@@ -93,9 +93,7 @@ export default function MandiRatesPage() {
 
   useEffect(() => {
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, []);
 
@@ -125,9 +123,8 @@ export default function MandiRatesPage() {
   };
 
   const handleSpeakRates = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (speaking) {
-      window.speechSynthesis.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
@@ -136,20 +133,17 @@ export default function MandiRatesPage() {
       .slice(0, 3)
       .map(
         (r) =>
-          `${r.commodity}: ₹${r.modalPrice.toLocaleString("en-IN")} per ${r.unit}`
+          `${r.displayName || r.commodity} ${r.modalPrice.toLocaleString("en-IN")} rupees per ${r.unit}`
       )
-      .join(". ");
+      .join(", ");
     const msg = `${data.mandi.name}. ${topThree}`;
 
-    const utterance = new SpeechSynthesisUtterance(msg);
-    utterance.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
-    utterance.rate = 0.92;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-
-    window.speechSynthesis.cancel();
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    void speakWithSarvamFallback({
+      text: msg,
+      locale,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   };
 
   return (
@@ -256,7 +250,10 @@ export default function MandiRatesPage() {
             className="no-scrollbar flex gap-2 overflow-x-auto pb-1"
             style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
           >
-            {APMC_MANDIS.map((m) => {
+            {(data.mandi.id.startsWith("pin:")
+              ? [data.mandi, ...APMC_MANDIS]
+              : APMC_MANDIS
+            ).map((m) => {
               const active = m.id === data.mandi.id;
               return (
                 <button

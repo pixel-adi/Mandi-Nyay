@@ -433,9 +433,55 @@ export function getDefaultMandiForLocale(locale: Locale): MandiLocation {
   return match ?? APMC_MANDIS[0];
 }
 
+export function inferLocaleFromState(state: string): Locale {
+  if (/maharashtra/i.test(state)) return "mr";
+  if (/karnataka/i.test(state)) return "kn";
+  if (/tamil|puducherry/i.test(state)) return "ta";
+  if (/kerala/i.test(state)) return "ml";
+  if (/bengal/i.test(state)) return "bn";
+  return "hi";
+}
+
+export function buildDynamicPincodeMandi(
+  district: string,
+  state: string
+): MandiLocation {
+  const cleanDistrict = district.trim() || state.trim() || "Local";
+  const cleanState = state.trim() || "India";
+  return {
+    id: `pin:${encodeURIComponent(cleanDistrict)}|${encodeURIComponent(cleanState)}`,
+    name: `${cleanDistrict} APMC`,
+    state: cleanState,
+    district: cleanDistrict,
+    lat: 0,
+    lng: 0,
+    defaultLocale: inferLocaleFromState(cleanState),
+  };
+}
+
 export function findMandiById(id: string | null | undefined): MandiLocation | undefined {
   if (!id) return undefined;
-  return APMC_MANDIS.find((m) => m.id === id);
+  const staticMatch = APMC_MANDIS.find((m) => m.id === id);
+  if (staticMatch) return staticMatch;
+
+  if (id.startsWith("pin:")) {
+    const raw = id.slice(4);
+    const [rawDistrict, rawState] = raw.split("|");
+    if (rawDistrict && rawState) {
+      const district = decodeURIComponent(rawDistrict);
+      const state = decodeURIComponent(rawState);
+      return {
+        id,
+        name: `${district} APMC`,
+        state,
+        district,
+        lat: 0,
+        lng: 0,
+        defaultLocale: inferLocaleFromState(state),
+      };
+    }
+  }
+  return undefined;
 }
 
 function toRad(deg: number): number {
