@@ -27,10 +27,12 @@ import { useLocale } from "@/lib/i18n/locale-provider";
 import { speakWithSarvamFallback, stopTtsPlayback } from "@/lib/i18n/tts-client";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
+  findMandiById,
   getDefaultMandiForLocale,
   getRateHealthTier,
   matchBenchmarkRateForCrop,
 } from "@/lib/rates/mandi-rates";
+import { useSelectedMandiId } from "@/lib/rates/selected-mandi";
 import { saveLocalSale } from "@/db/local-history";
 import { cn } from "@/lib/cn";
 
@@ -38,6 +40,9 @@ export default function ReconcileResultsPage() {
   const { t, locale } = useLocale();
   const rCopy = getRatesCopy(locale);
   const { reconciliation, draft, dispatchEvent } = useTransactionDraft();
+  const fallbackMandi = getDefaultMandiForLocale(locale);
+  const [selectedMandiId] = useSelectedMandiId(fallbackMandi.id);
+  const activeMandi = findMandiById(selectedMandiId) ?? fallbackMandi;
   const [saved, setSaved] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [showCounterCard, setShowCounterCard] = useState(false);
@@ -196,6 +201,83 @@ export default function ReconcileResultsPage() {
           </Button>
         </div>
 
+        {/* Mandi Rate & Weight-Cut Fairness Check (Shown Prominent Above Receipt) */}
+        {(() => {
+          const crop = draft.cropName?.value ?? "";
+          const bench = crop
+            ? matchBenchmarkRateForCrop(crop, activeMandi.id)
+            : undefined;
+          const userRate = Number(draft.ratePerUnit?.value ?? 0);
+          const grossAmt = Number(reconciliation.grossAmount);
+          const qtyCutAmt = Number(reconciliation.quantityDeductionAmount);
+          const cutPct = grossAmt > 0 ? (qtyCutAmt / grossAmt) * 100 : 0;
+          const showCutWarn = cutPct > 2;
+          const showRateCard = Boolean(bench && userRate > 0);
+          if (!showCutWarn && !showRateCard) return null;
+
+          const rateHealth = bench
+            ? getRateHealthTier(userRate, bench.modalPrice, bench.mspFloor)
+            : null;
+          return (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">
+                  {rCopy.rateFairnessTitle}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5 text-xs">
+                {showRateCard && bench && rateHealth && (
+                  <div
+                    className={cn(
+                      "rounded-2xl p-3.5 font-medium",
+                      rateHealth.bgClass,
+                      rateHealth.textClass
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold">
+                        {rateHealth.tier === "good"
+                          ? rCopy.aboveMandiGood
+                          : rCopy.belowMandiWarn}
+                      </p>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                          rateHealth.pillClass
+                        )}
+                      >
+                        {rateHealth.tier === "good"
+                          ? locale === "hi"
+                            ? "अच्छा"
+                            : "Good"
+                          : rateHealth.tier === "okayish"
+                            ? locale === "hi"
+                              ? "ठीक-ठाक"
+                              : "Okayish"
+                            : locale === "hi"
+                              ? "कम"
+                              : "Low"}
+                      </span>
+                    </div>
+                    <p className="mt-1 tabular-nums">
+                      ₹{userRate.toLocaleString("en-IN")} vs {activeMandi.name}{" "}
+                      (₹{bench.modalPrice.toLocaleString("en-IN")}/{bench.unit})
+                    </p>
+                  </div>
+                )}
+                {showCutWarn && (
+                  <div className="flex items-start gap-2 rounded-xl bg-[var(--mn-danger-soft)] p-3 font-medium text-[var(--mn-danger)]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      {rCopy.weightCutWarn} ({cutPct.toFixed(1)}%)
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+
         {/* Authentic Paper-Style Mandi Receipt */}
         <PaperReceiptCard
           receiptId={draft.savedSaleId ?? draft.id}
@@ -253,78 +335,6 @@ export default function ReconcileResultsPage() {
             </CardContent>
           </Card>
         )}
-
-        {/* Mandi Rate & Weight-Cut Fairness Check */}
-        {(() => {
-          const crop = draft.cropName?.value ?? "";
-          const defaultMandi = getDefaultMandiForLocale(locale);
-          const bench = crop
-            ? matchBenchmarkRateForCrop(crop, defaultMandi.id)
-            : undefined;
-          const userRate = Number(draft.ratePerUnit?.value ?? 0);
-          const grossAmt = Number(reconciliation.grossAmount);
-          const qtyCutAmt = Number(reconciliation.quantityDeductionAmount);
-          const cutPct = grossAmt > 0 ? (qtyCutAmt / grossAmt) * 100 : 0;
-          const showCutWarn = cutPct > 2;
-          const showRateCard = Boolean(bench && userRate > 0);
-          if (!showCutWarn && !showRateCard) return null;
-
-          const rateHealth = bench
-            ? getRateHealthTier(userRate, bench.modalPrice, bench.mspFloor)
-            : null;
-          return (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm">
-                  {rCopy.rateFairnessTitle}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2.5 text-xs">
-                {showRateCard && bench && rateHealth && (
-                  <div
-                    className={cn(
-                      "rounded-2xl p-3.5 font-medium",
-                      rateHealth.bgClass,
-                      rateHealth.textClass
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-bold">
-                        {rateHealth.tier === "good"
-                          ? rCopy.aboveMandiGood
-                          : rCopy.belowMandiWarn}
-                      </p>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                          rateHealth.pillClass
-                        )}
-                      >
-                        {rateHealth.tier === "good"
-                          ? "Good"
-                          : rateHealth.tier === "okayish"
-                            ? "Okayish"
-                            : "Low"}
-                      </span>
-                    </div>
-                    <p className="mt-1 tabular-nums">
-                      ₹{userRate.toLocaleString("en-IN")} vs {defaultMandi.name}{" "}
-                      (₹{bench.modalPrice.toLocaleString("en-IN")}/{bench.unit})
-                    </p>
-                  </div>
-                )}
-                {showCutWarn && (
-                  <div className="flex items-start gap-2 rounded-xl bg-[var(--mn-danger-soft)] p-3 font-medium text-[var(--mn-danger)]">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>
-                      {rCopy.weightCutWarn} ({cutPct.toFixed(1)}%)
-                    </span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })()}
 
         {/* Counter Proof & WhatsApp Quick Actions */}
         <div className="grid grid-cols-2 gap-2.5">
