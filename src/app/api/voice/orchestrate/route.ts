@@ -83,7 +83,7 @@ async function extractWithSarvamFallback(
           {
             role: "system",
             content:
-              'Extract Indian mandi sale fields as strict JSON only: {"crop":string|null,"grossWeight":number|null,"weightUnit":"kg"|"quintal"|"tonne"|null,"ratePerUnit":number|null,"amountReceived":number|null}. No prose.',
+              'Extract Indian mandi sale fields as strict JSON only: {"crop":string|null,"grossWeight":number|null,"weightUnit":"kg"|"quintal"|"tonne"|null,"ratePerUnit":number|null,"amountReceived":number|null}. Return null for any field NOT explicitly stated by the user. Never guess, estimate, or invent values. No prose.',
           },
           { role: "user", content: transcript },
         ],
@@ -142,7 +142,7 @@ async function extractWithSarvamFallback(
         timestamp: now,
       });
     }
-    if (obj.amountReceived !== null && obj.amountReceived !== undefined && obj.amountReceived >= 0) {
+    if (typeof obj.amountReceived === "number" && obj.amountReceived > 0) {
       out.push({
         type: "SALE_PAYMENT_ADDED",
         payment: {
