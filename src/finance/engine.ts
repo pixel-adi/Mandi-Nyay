@@ -24,6 +24,23 @@ export const EXTENDED_UNIT_TO_KG: Record<ExtendedMandiUnit, Decimal> = {
   moota: new Decimal(75),
 };
 
+export function computeBreakEvenMandiRate(params: {
+  localTakeHome: Decimal.Value;
+  alternativeCosts: Decimal.Value;
+  alternativePayableKg: Decimal.Value;
+}): string | null {
+  const payableKg = new Decimal(params.alternativePayableKg || 0);
+  if (payableKg.lte(0)) return null;
+  const requiredNet = new Decimal(params.localTakeHome || 0).plus(
+    new Decimal(params.alternativeCosts || 0)
+  );
+  return requiredNet
+    .mul(100)
+    .div(payableKg)
+    .toDecimalPlaces(2, Decimal.ROUND_UP)
+    .toFixed(2);
+}
+
 export function convertMandiUnit(
   value: Decimal.Value,
   fromUnit: ExtendedMandiUnit,
@@ -176,10 +193,11 @@ export function reconcileSale(input: ReconciliationInput): ReconciliationBreakdo
     }
   }
 
-  const expectedPayment = Decimal.max(
-    0,
-    totalGrossAmount.minus(quantityDeductionAmount).minus(monetaryDeductionAmount)
-  );
+  const rawNetSettlement = totalGrossAmount
+    .minus(quantityDeductionAmount)
+    .minus(monetaryDeductionAmount);
+  const isNegativeSettlement = rawNetSettlement.lt(0);
+  const expectedPayment = Decimal.max(0, rawNetSettlement);
 
   let totalReceived = new Decimal(0);
   let pendingPromisedAmount = new Decimal(0);
@@ -270,6 +288,8 @@ export function reconcileSale(input: ReconciliationInput): ReconciliationBreakdo
     quantityDeductionAmount: formatMoney(quantityDeductionAmount),
     monetaryDeductionAmount: formatMoney(monetaryDeductionAmount),
     expectedPayment: formatMoney(expectedPayment),
+    netSettlementAmount: formatMoney(rawNetSettlement),
+    isNegativeSettlement,
     totalReceived: formatMoney(totalReceived),
     pendingPromisedAmount: formatMoney(pendingPromisedAmount),
     difference: formatMoney(difference),

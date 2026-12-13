@@ -62,6 +62,8 @@ export interface ReconciliationBreakdown {
   quantityDeductionAmount: string;
   monetaryDeductionAmount: string;
   expectedPayment: string;
+  netSettlementAmount?: string; // Unclamped (can be negative, e.g. "-1.00" when charges exceed gross)
+  isNegativeSettlement?: boolean;
   totalReceived: string;
   pendingPromisedAmount: string;
   difference: string; // expectedPayment - totalReceived (positive = shortfall, negative = overpayment)

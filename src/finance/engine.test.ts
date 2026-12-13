@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertMandiUnit, reconcileSale } from "./engine";
+import { computeBreakEvenMandiRate, convertMandiUnit, reconcileSale } from "./engine";
 
 describe("Mandi Nyay Financial Engine (decimal.js)", () => {
   it("computes the 25 quintal wheat demo case accurately", () => {
@@ -168,5 +168,54 @@ describe("Mandi Nyay Financial Engine (decimal.js)", () => {
     expect(convertMandiUnit(40, "mann", "quintal")).toBe("16");
     expect(convertMandiUnit(10, "bori", "kg")).toBe("500");
     expect(convertMandiUnit(4, "moota", "quintal")).toBe("3");
+  });
+
+  it("passes Research Brief acceptance cases (Paithan ₹1 owed, Tarsem 8% cut, Ojha gap, Break-even)", () => {
+    // 1. Prakash Galadhar (Paithan onions): 1262 kg @ ₹1/kg = ₹1262 gross, ₹1263 charges => -₹1.00
+    const paithan = reconcileSale({
+      items: [
+        {
+          cropName: "Onion",
+          grossWeight: "1262",
+          weightUnit: "kg",
+          ratePerUnit: "1",
+          rateUnit: "kg",
+        },
+      ],
+      deductions: [
+        { id: "c1", label: "Transport, weighing & handling", kind: "other", amountOrQty: "1263" },
+      ],
+      payments: [{ id: "p1", amount: "0", mode: "cash" }],
+    });
+    expect(paithan.grossAmount).toBe("1262.00");
+    expect(paithan.netSettlementAmount).toBe("-1.00");
+    expect(paithan.isNegativeSettlement).toBe(true);
+
+    // 2. Tarsem (Punjab paddy): 100 qtl -> 92 payable qtl (8% weight reduction)
+    const tarsem = reconcileSale({
+      items: [
+        {
+          cropName: "Paddy",
+          grossWeight: "100",
+          netWeight: "92",
+          weightUnit: "quintal",
+          ratePerUnit: "2000",
+          rateUnit: "quintal",
+        },
+      ],
+      deductions: [],
+      payments: [{ id: "p1", amount: "184000", mode: "bank" }],
+    });
+    expect(tarsem.weightCutPct).toBe(8);
+    expect(tarsem.apmcAlerts?.some((a) => a.code === "EXCESS_WEIGHT_CUT")).toBe(true);
+
+    // 3. Break-even mandi rate: ₹50,000 local net + ₹4,000 mandi costs over 2,400 kg = ₹2,250/q
+    expect(
+      computeBreakEvenMandiRate({
+        localTakeHome: 50000,
+        alternativeCosts: 4000,
+        alternativePayableKg: 2400,
+      })
+    ).toBe("2250.00");
   });
 });

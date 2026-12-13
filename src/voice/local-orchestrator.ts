@@ -49,6 +49,7 @@ export interface LocalVoiceOrchestrationResult {
   unitConversion: VoiceUnitConversionResult | null;
   apmcAlerts: ApmcAlert[];
   sanityWarnings: SanitySuggestion[];
+  buyerQuestion?: string;
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   assistantReply: string;
@@ -73,7 +74,7 @@ const LOCALE_COPY: Record<
     askDetails: "कृपया फसल, वजन, भाव और मिले हुए पैसे बताएं।",
     promptPhoto: "पक्का करने के लिए नीचे कैमरा बटन से पर्ची की फ़ोटो डाल दें।",
     rateLine: (m, c, p) => `${m} में ${c} आज ${p}/क्विंटल चल रहा है।`,
-    belowMspLine: (g, msp) => `चेतावनी: आपका भाव सरकारी MSP (${msp}/क्विंटल) से ${g} कम है।`,
+    belowMspLine: (g, msp) => `जानकारी: आपका भाव सरकारी MSP बेंचमार्क (${msp}/क्विंटल) से ${g} कम है — बेचने से पहले नज़दीकी PACS/सरकारी केंद्र पर टोकन व खरीद जांच लें।`,
     breakdownLine: (e, p, d) => `आपके ${e} बनते हैं और ${p} मिले — अभी ${d} बाकी हैं।`,
     matchedLine: (e, p) => `हिसाब सही है: ${e} बनते थे और ${p} पूरे मिल गए।`,
     conversionLine: (v, f, c, t) => `${v} ${f} बराबर ${c} ${t} होते हैं।`,
@@ -83,7 +84,7 @@ const LOCALE_COPY: Record<
     askDetails: "कृपया पीक, वजन, दर आणि मिळालेले पैसे सांगा.",
     promptPhoto: "खात्री करण्यासाठी खालील कॅमेरा बटणाने पावतीचा फोटो अपलोड करा.",
     rateLine: (m, c, p) => `${m} मध्ये ${c} आज ${p}/क्विंटल आहे.`,
-    belowMspLine: (g, msp) => `सावधान: तुमचा दर सरकारी MSP (${msp}) पेक्षा ${g} कमी आहे.`,
+    belowMspLine: (g, msp) => `माहिती: तुमचा दर सरकारी MSP बेंचमार्क (${msp}) पेक्षा ${g} कमी आहे — जवळच्या सरकारी केंद्रावर खरेदी व टोकन तपासा.`,
     breakdownLine: (e, p, d) => `तुमचे ${e} होतात आणि ${p} मिळाले — अजून ${d} बाकी आहेत.`,
     matchedLine: (e, p) => `हिशोब बरोबर आहे: ${e} पैकी ${p} पूर्ण मिळाले.`,
     conversionLine: (v, f, c, t) => `${v} ${f} म्हणजे ${c} ${t} होतात.`,
@@ -133,7 +134,7 @@ const LOCALE_COPY: Record<
     askDetails: "Please tell me your crop, weight, rate, and amount received.",
     promptPhoto: "Tap the camera button below to upload your parchi for proof.",
     rateLine: (m, c, p) => `${m} ${c} is ${p}/q today.`,
-    belowMspLine: (g, msp) => `Alert: Your rate is ${g}/q below Government MSP (${msp}).`,
+    belowMspLine: (g, msp) => `Benchmark note: your offer is ${g}/q below the MSP reference (${msp}) — check PACS/govt centre availability before travelling.`,
     breakdownLine: (e, p, d) => `Payable is ${e}, received ${p} — ${d} is still due.`,
     matchedLine: (e, p) => `Hisaab matches cleanly: ${e} payable and ${p} received.`,
     conversionLine: (v, f, c, t) => `${v} ${f} equals ${c} ${t}.`,
@@ -167,6 +168,7 @@ export function buildVoiceAssistantReply(params: {
   hasRate?: boolean;
   hasPayment?: boolean;
   sanityWarnings?: SanitySuggestion[];
+  isBreakEvenQuery?: boolean;
 }): string {
   const copy = LOCALE_COPY[params.locale] ?? LOCALE_COPY.en;
   const parts: string[] = [];
@@ -210,7 +212,14 @@ export function buildVoiceAssistantReply(params: {
     const paid = formatINRCompact(params.breakdown.totalReceived);
     const diff = formatINRCompact(params.breakdown.difference);
 
-    if (params.hasPayment === false) {
+    if (params.breakdown.isNegativeSettlement && params.breakdown.netSettlementAmount) {
+      const owed = formatINRCompact(Math.abs(Number(params.breakdown.netSettlementAmount)));
+      parts.push(
+        params.locale === "hi"
+          ? `खर्च कुल बिक्री से ${owed} ज़्यादा हैं — इस सौदे में आपको ${owed} देने पड़ेंगे।`
+          : `Selling charges exceed the gross sale by ${owed} — you would owe ${owed}.`
+      );
+    } else if (params.hasPayment === false) {
       parts.push(
         params.locale === "hi"
           ? `कुल ${exp} बनते हैं। आपको कितने पैसे मिले?`
@@ -248,6 +257,14 @@ export function buildVoiceAssistantReply(params: {
 
   if (params.sanityWarnings && params.sanityWarnings.length > 0) {
     parts.push(params.sanityWarnings[0].message);
+  }
+
+  if (params.isBreakEvenQuery) {
+    parts.push(
+      params.locale === "hi"
+        ? "ऊपर कैलकुलेटर बटन में 'यात्रा से पहले (Break-Even)' खोलकर गाँव के भाव और गाड़ी खर्च से मंडी का न्यूनतम भाव तुरंत जांचें।"
+        : "Tap the Calculator icon at the top and choose 'Before Loading' to check the exact minimum mandi rate after trip costs."
+    );
   }
 
   if (params.shouldPromptPhoto) {
@@ -383,6 +400,32 @@ export function runLocalVoiceOrchestration(params: {
     breakdown: liveBreakdown,
     locale,
   });
+  const usedSackUnit = /\b(bori|bag|bags|moota|mota)\b|बोरी|मूटा/i.test(params.transcript);
+  if (usedSackUnit && !/\b\d+\s*(?:kg|kilo)\s*(?:per|each|ki)\b/i.test(params.transcript)) {
+    sanityWarnings.push({
+      code: "KG_VS_QUINTAL_WEIGHT",
+      message:
+        locale === "hi"
+          ? "बोरी का अनुमान 50 किलो प्रति बोरी से लगाया है — पक्का करने के लिए तौला हुआ कुल वजन बताएं।"
+          : "Estimated at 50 kg per bori — please confirm the measured weight per sack.",
+    });
+  }
+
+  let buyerQuestion: string | undefined;
+  if (weightCutPct > 2) {
+    buyerQuestion =
+      locale === "hi"
+        ? "व्यापारी से पूछें: “नमी की रीडिंग कितनी आई थी? क्या आप पर्ची पर वजन कटौती लिख देंगे?”"
+        : locale === "mr"
+          ? "व्यापाऱ्याला विचारा: “ओलाव्याचे माप किती आले? तुम्ही पावतीवर कपात लिहून द्याल का?”"
+          : "Ask the buyer: “What was the moisture reading, and will you write the deduction on the parchi?”";
+  } else if (apmcAlerts.some((a) => a.code === "UNUSUAL_FARMER_COMMISSION")) {
+    buyerQuestion =
+      locale === "hi"
+        ? "व्यापारी से पूछें: “APMC नियम से आढ़त खरीदार देता है — किसान के खाते में क्यों जोड़ी?”"
+        : "Ask the buyer: “Under APMC rules, commission is paid by the buyer—why is it deducted here?”";
+  }
+
   const shouldPromptReceiptPhoto =
     detectedIntent === "upload_receipt" ||
     (nextDraft.payments.length > 0 && liveBreakdown?.outcome === "UNEXPLAINED_SHORTFALL") ||
@@ -406,6 +449,7 @@ export function runLocalVoiceOrchestration(params: {
     hasRate: Boolean(nextDraft.ratePerUnit?.value),
     hasPayment: nextDraft.payments.length > 0,
     sanityWarnings,
+    isBreakEvenQuery: detectedIntent === "break_even",
   });
 
   return {
@@ -418,6 +462,7 @@ export function runLocalVoiceOrchestration(params: {
     unitConversion,
     apmcAlerts,
     sanityWarnings,
+    buyerQuestion,
     shouldPromptReceiptPhoto,
     weightCutPct,
     assistantReply,

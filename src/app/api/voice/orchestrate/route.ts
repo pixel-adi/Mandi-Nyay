@@ -237,6 +237,7 @@ export async function POST(req: NextRequest) {
       hasRate: Boolean(base.nextDraft.ratePerUnit?.value),
       hasPayment: base.nextDraft.payments.length > 0,
       sanityWarnings,
+      isBreakEvenQuery: base.detectedIntent === "break_even",
     });
 
     return NextResponse.json({
@@ -249,6 +250,7 @@ export async function POST(req: NextRequest) {
       unitConversion: base.unitConversion,
       apmcAlerts: base.apmcAlerts,
       sanityWarnings,
+      buyerQuestion: base.buyerQuestion,
       shouldPromptReceiptPhoto: base.shouldPromptReceiptPhoto,
       weightCutPct: base.weightCutPct,
       assistantReply,

@@ -16,6 +16,7 @@ export type VoiceActionIntent =
   | "open_history"
   | "open_rates"
   | "query_pending"
+  | "break_even"
   | "reset"
   | "none";
 
@@ -147,6 +148,9 @@ function cleanNumber(raw: string): string {
 export function detectVoiceIntent(transcript: string): VoiceActionIntent {
   if (/show buyer|counter proof|buyer card|दुकानदार को दिखा|व्यापारी को दिखा|प्रूफ दिखा/i.test(transcript)) {
     return "show_buyer";
+  }
+  if (/break\s*even|minimum.*rate|what rate.*need|kitna bhav chahiye|kam se kam.*bhav/i.test(transcript)) {
+    return "break_even";
   }
   if (/pending money|pending dues|how much.*pending|kitna.*baaki|total.*shortfall|बाकी पैसे|कुल बकाया/i.test(transcript)) {
     return "query_pending";

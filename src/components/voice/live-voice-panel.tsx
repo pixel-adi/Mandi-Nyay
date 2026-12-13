@@ -72,6 +72,7 @@ export function LiveVoicePanel() {
     unitConversion,
     apmcAlerts,
     sanityWarnings,
+    buyerQuestion,
     shouldPromptReceiptPhoto,
     weightCutPct,
     autoSaveRequested,
@@ -869,6 +870,20 @@ export function LiveVoicePanel() {
                     </span>
                   </div>
                 )}
+                {liveBreakdown.isNegativeSettlement && liveBreakdown.netSettlementAmount && (
+                  <div className="rounded-2xl bg-[var(--mn-danger-soft)] px-3.5 py-2.5 text-xs font-bold text-[var(--mn-danger)]">
+                    {locale === "hi"
+                      ? `सावधान: कुल खर्च बिक्री से ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} ज़्यादा हैं — आपको ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} देने पड़ेंगे।`
+                      : `Negative Settlement: charges exceed gross by ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} — you would owe ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))}.`}
+                  </div>
+                )}
+
+                {buyerQuestion && (
+                  <div className="rounded-2xl bg-[var(--mn-soft-green)] px-3.5 py-2.5 text-xs font-semibold text-[var(--mn-primary)]">
+                    💬 {buyerQuestion}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-3 text-center tabular-nums">
                   <div>
                     <p className="text-xs text-[var(--mn-muted-text)]">

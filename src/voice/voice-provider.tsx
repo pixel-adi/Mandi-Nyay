@@ -83,6 +83,7 @@ interface VoiceContextValue {
   unitConversion: VoiceUnitConversionResult | null;
   apmcAlerts: ApmcAlert[];
   sanityWarnings: SanitySuggestion[];
+  buyerQuestion: string | null;
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   latestAssistantReply: string | null;
@@ -140,6 +141,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     useState<VoiceUnitConversionResult | null>(null);
   const [apmcAlerts, setApmcAlerts] = useState<ApmcAlert[]>([]);
   const [sanityWarnings, setSanityWarnings] = useState<SanitySuggestion[]>([]);
+  const [buyerQuestion, setBuyerQuestion] = useState<string | null>(null);
   const [shouldPromptReceiptPhoto, setShouldPromptReceiptPhoto] =
     useState(false);
   const [weightCutPct, setWeightCutPct] = useState(0);
@@ -259,6 +261,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setUnitConversion(null);
     setApmcAlerts([]);
     setSanityWarnings([]);
+    setBuyerQuestion(null);
     setShouldPromptReceiptPhoto(false);
     setWeightCutPct(0);
     setLatestAssistantReply(null);
@@ -287,6 +290,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           unitConversion?: VoiceUnitConversionResult | null;
           apmcAlerts?: ApmcAlert[];
           sanityWarnings?: SanitySuggestion[];
+          buyerQuestion?: string;
           shouldPromptReceiptPhoto?: boolean;
           weightCutPct?: number;
           assistantReply?: string;
@@ -314,6 +318,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           if (Array.isArray(data.sanityWarnings)) {
             setSanityWarnings(data.sanityWarnings);
           }
+          setBuyerQuestion(data.buyerQuestion ?? null);
           if (typeof data.shouldPromptReceiptPhoto === "boolean") {
             setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
           }
@@ -949,6 +954,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         unitConversion,
         apmcAlerts,
         sanityWarnings,
+        buyerQuestion,
         shouldPromptReceiptPhoto,
         weightCutPct,
         latestAssistantReply,

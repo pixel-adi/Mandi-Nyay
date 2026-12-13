@@ -76,6 +76,41 @@ function getPresetDefaults(preset: string | null) {
       ] as PaymentInput[],
     };
   }
+  if (preset === "paithan-onion") {
+    return {
+      cropName: "Onion (प्याज) [Historical Case: Paithan]",
+      grossWeight: "1262",
+      netWeight: "",
+      weightUnit: "kg" as WeightUnit,
+      ratePerUnit: "1",
+      rateUnit: "kg" as WeightUnit,
+      deductions: [
+        {
+          id: "hist_paithan_charges",
+          label: "Transport, weighing & handling (Historical)",
+          kind: "other",
+          amountOrQty: "1263",
+        },
+      ] as DeductionInput[],
+      payments: [
+        { id: "hist_paithan_pay", amount: "0", mode: "cash", isPendingPromise: false },
+      ] as PaymentInput[],
+    };
+  }
+  if (preset === "tarsem-paddy") {
+    return {
+      cropName: "Paddy (धान) [Historical Case: Punjab]",
+      grossWeight: "100",
+      netWeight: "92",
+      weightUnit: "quintal" as WeightUnit,
+      ratePerUnit: "2000",
+      rateUnit: "quintal" as WeightUnit,
+      deductions: [] as DeductionInput[],
+      payments: [
+        { id: "hist_tarsem_pay", amount: "184000", mode: "bank", isPendingPromise: false },
+      ] as PaymentInput[],
+    };
+  }
   if (preset === "wheat-shortfall") {
     return {
       cropName: "Wheat (गेहूँ)",

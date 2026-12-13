@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import Decimal from "decimal.js";
 import { X, Delete, Calculator } from "lucide-react";
+import { computeBreakEvenMandiRate } from "@/finance/engine";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { cn } from "@/lib/cn";
 
@@ -48,8 +50,18 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
   const [op, setOp] = useState<Op>(null);
   const [freshInput, setFreshInput] = useState(true);
   const [unitLabel, setUnitLabel] = useState<string>("Quintal");
+  const [mode, setMode] = useState<"calc" | "breakeven">("calc");
+  const [localNet, setLocalNet] = useState("50000");
+  const [travelCost, setTravelCost] = useState("4000");
+  const [payableQtl, setPayableQtl] = useState("24");
 
   if (!open) return null;
+
+  const breakEvenRate = computeBreakEvenMandiRate({
+    localTakeHome: localNet || 0,
+    alternativeCosts: travelCost || 0,
+    alternativePayableKg: Number(payableQtl || 0) * 100,
+  });
 
   const title = t.calculator.title;
   const isSouth = locale === "kn" || locale === "ta" || locale === "ml";
@@ -170,6 +182,84 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
           </button>
         </div>
 
+        {/* Mode Toggle: Calculator vs Before-Trip Break-Even */}
+        <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-[var(--mn-background)] p-1">
+          <button
+            type="button"
+            onClick={() => setMode("calc")}
+            className={cn(
+              "rounded-xl py-1.5 text-xs font-bold cursor-pointer transition-colors",
+              mode === "calc"
+                ? "bg-[var(--mn-surface)] text-[var(--mn-primary)] shadow-xs"
+                : "text-[var(--mn-muted-text)]"
+            )}
+          >
+            {locale === "hi" ? "त्वरित कैलकुलेटर" : "Quick Calc"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("breakeven")}
+            className={cn(
+              "rounded-xl py-1.5 text-xs font-bold cursor-pointer transition-colors",
+              mode === "breakeven"
+                ? "bg-[var(--mn-surface)] text-[var(--mn-primary)] shadow-xs"
+                : "text-[var(--mn-muted-text)]"
+            )}
+          >
+            {locale === "hi" ? "यात्रा से पहले (Break-Even)" : "Before Loading"}
+          </button>
+        </div>
+
+        {mode === "breakeven" ? (
+          <div className="space-y-3">
+            <p className="text-xs text-[var(--mn-muted-text)]">
+              {locale === "hi"
+                ? "गाड़ी भरने से पहले जानें: गाँव के सौदे की बराबरी के लिए मंडी में कम से कम क्या भाव चाहिए?"
+                : "Minimum mandi rate needed to match your local offer after travel & charges:"}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-[11px] font-semibold text-[var(--mn-muted-text)]">
+                {locale === "hi" ? "गाँव में मिल रहे (₹)" : "Local Net (₹)"}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={localNet}
+                  onChange={(e) => setLocalNet(e.target.value)}
+                  className="mt-1 min-h-10 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-sm font-bold text-[var(--mn-dark-text)]"
+                />
+              </label>
+              <label className="text-[11px] font-semibold text-[var(--mn-muted-text)]">
+                {locale === "hi" ? "गाड़ी+खर्च (₹)" : "Trip Costs (₹)"}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={travelCost}
+                  onChange={(e) => setTravelCost(e.target.value)}
+                  className="mt-1 min-h-10 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-sm font-bold text-[var(--mn-dark-text)]"
+                />
+              </label>
+              <label className="text-[11px] font-semibold text-[var(--mn-muted-text)]">
+                {locale === "hi" ? "बिक्री (क्विंटल)" : "Weight (Qtl)"}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={payableQtl}
+                  onChange={(e) => setPayableQtl(e.target.value)}
+                  className="mt-1 min-h-10 w-full rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-sm font-bold text-[var(--mn-dark-text)]"
+                />
+              </label>
+            </div>
+            <div className="rounded-2xl bg-[var(--mn-soft-green)] p-4 text-center">
+              <p className="text-xs font-bold text-[var(--mn-primary)]">
+                {locale === "hi" ? "मंडी में कम से कम इतना भाव चाहिए:" : "Minimum Mandi Rate Needed"}
+              </p>
+              <p className="mt-1 text-2xl font-extrabold tabular-nums text-[var(--mn-dark-text)]">
+                {breakEvenRate ? `${formatINRCompact(breakEvenRate)} / qtl` : "—"}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
         {/* Display with In-Display Unit Badge & Live Regional Equivalents */}
         <div className="mb-3 rounded-2xl bg-[var(--mn-background)] px-4 py-3 text-right">
           <p className="min-h-4 text-xs text-[var(--mn-muted-text)]">
@@ -287,6 +377,8 @@ export function QuickCalculatorSheet({ open, onClose }: QuickCalculatorSheetProp
             );
           })}
         </div>
+          </>
+        )}
       </div>
     </div>
   );
