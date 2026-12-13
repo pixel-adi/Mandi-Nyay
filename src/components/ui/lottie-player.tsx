@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Lottie } from "lottie-react";
+import { cn } from "@/lib/cn";
 
 interface LottiePlayerProps {
   src: string;
@@ -14,5 +15,14 @@ export function LottiePlayer({
   loop = true,
   className,
 }: LottiePlayerProps) {
-  return <Lottie src={src} autoplay loop={loop} className={className} />;
+  return (
+    <div
+      className={cn(
+        "relative shrink-0 overflow-hidden [&_svg]:h-full [&_svg]:w-full [&_canvas]:h-full [&_canvas]:w-full",
+        className
+      )}
+    >
+      <Lottie src={src} autoplay loop={loop} className="h-full w-full" />
+    </div>
+  );
 }

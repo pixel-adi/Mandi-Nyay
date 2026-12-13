@@ -89,9 +89,9 @@ export default function FarmerHomePage() {
           <Link
             href="/voice?autostart=1"
             aria-label={t.home.startVoiceCta}
-            className="mn-neu-orb mt-4 flex h-40 w-40 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
+            className="mn-neu-orb mt-4 flex h-32 w-32 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
           >
-            <LottiePlayer src="/lotties/mascot-welcome.json" className="h-36 w-36" />
+            <LottiePlayer src="/lotties/mascot-welcome.json" className="h-24 w-24" />
           </Link>
 
           <h1 className="mt-5 text-2xl font-bold text-[var(--mn-dark-text)]">

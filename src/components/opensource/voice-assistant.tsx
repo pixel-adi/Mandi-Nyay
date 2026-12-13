@@ -77,7 +77,7 @@ export function VoiceAssistant({
         onClick={isActive ? onStop : onStart}
         aria-label={isActive ? stopLabel : startLabel}
         className={cn(
-          "mn-neu-orb relative flex h-36 w-36 items-center justify-center rounded-full border-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-60",
+          "mn-neu-orb relative flex h-28 w-28 items-center justify-center rounded-full border-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-60",
           isListening
             ? "border-[var(--mn-primary)]"
             : isSpeaking
@@ -90,7 +90,7 @@ export function VoiceAssistant({
         <LottiePlayer
           key={STATE_LOTTIE[state]}
           src={STATE_LOTTIE[state]}
-          className="h-28 w-28"
+          className="h-22 w-22"
         />
       </button>
 

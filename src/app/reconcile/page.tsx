@@ -163,9 +163,9 @@ export default function ReconcileResultsPage() {
           <div className="flex items-center gap-3">
             <LottiePlayer
               src={isGood ? "/lotties/mascot-success.json" : "/lotties/mascot-retry.json"}
-              className="h-14 w-14 shrink-0"
+              className="h-12 w-12 shrink-0 rounded-2xl"
             />
-            <div>
+            <div className="min-w-0 flex-1">
               <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
                 {outcomeMeta.title}
               </h1>
