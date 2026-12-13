@@ -129,12 +129,24 @@ export default function MandiRatesPage() {
 
     const topThree = data.rates
       .slice(0, 3)
-      .map(
-        (r) =>
-          `${r.displayName || r.commodity} ${r.modalPrice.toLocaleString("en-IN")} rupees per ${r.unit}`
-      )
+      .map((r) => {
+        const cropLabel = r.displayName || r.commodity;
+        const price = r.modalPrice.toLocaleString("en-IN");
+        if (locale === "hi") {
+          return `${cropLabel} ${price} रुपये प्रति क्विंटल`;
+        }
+        if (locale === "mr") {
+          return `${cropLabel} ${price} रुपये प्रति क्विंटल`;
+        }
+        return `${cropLabel} ${price} rupees per ${r.unit}`;
+      })
       .join(", ");
-    const msg = `${data.mandi.name}. ${topThree}`;
+    const msg =
+      locale === "hi"
+        ? `नमस्ते किसान भाई, ${data.mandi.name} में आज के ताज़ा भाव हैं: ${topThree}।`
+        : locale === "mr"
+          ? `नमस्कार, ${data.mandi.name} चे आजचे ताजे दर आहेत: ${topThree}.`
+          : `Today's rates at ${data.mandi.name}: ${topThree}.`;
 
     void speakWithSarvamFallback({
       text: msg,

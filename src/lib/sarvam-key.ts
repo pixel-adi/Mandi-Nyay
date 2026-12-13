@@ -19,6 +19,7 @@ export function getSarvamApiKey(): string | undefined {
 export function getSarvamSubscriptionKey(): string | undefined {
   return (
     cleanEnvVal(process.env.SARVAM_SUBSCRIPTION_KEY) ??
+    cleanEnvVal(process.env.SARVAM_DOC_API_KEY) ??
     cleanEnvVal(process.env.SARVAM_API_KEY)
   );
 }
