@@ -34,7 +34,6 @@ import { reconcileSale } from "@/finance/engine";
 import type { TransactionEvent } from "@/transactions/events";
 import { applyTransactionEvent } from "@/transactions/reducer";
 import { compareReceiptWithDraft, type ReceiptFieldComparison } from "@/receipts/comparator";
-import { getRateHealthTier } from "@/lib/rates/mandi-rates";
 import { formatINRCompact } from "@/lib/finance/format-inr";
 import { cn } from "@/lib/cn";
 
@@ -54,13 +53,13 @@ export function LiveVoicePanel() {
   const [manualInput, setManualInput] = useState("");
   const [showDetailsTable, setShowDetailsTable] = useState(false);
   const [showChatsSheet, setShowChatsSheet] = useState(false);
+  const [savePromptDismissed, setSavePromptDismissed] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const {
     state,
     audioLevel,
     isMuted,
-    usingFallbackMic,
     interimTranscript,
     transcripts,
     savedChats,
@@ -642,6 +641,7 @@ export function LiveVoicePanel() {
                   setUploadedPreviewUrl(null);
                   setReceiptMergedNote(null);
                   setReceiptConflicts([]);
+                  setSavePromptDismissed(false);
                   startNewChat();
                 }}
                 className="inline-flex h-9 items-center gap-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
@@ -695,8 +695,8 @@ export function LiveVoicePanel() {
             </div>
           )}
 
-          {/* Auto-Scrolling Chat Stream with All Cards Embedded Inside */}
-          <div className="flex-1 overflow-y-auto space-y-3 pr-0.5 pb-3">
+          {/* Real-Time Scrolling Conversation Stream (No Shifting Cards Inside) */}
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5 pb-3">
             {transcripts.length === 0 ? (
               <div className="rounded-3xl bg-[var(--mn-surface)] p-5 text-base leading-relaxed text-[var(--mn-muted-text)] shadow-xs">
                 <p>{t.voice.transcriptEmpty}</p>
@@ -737,279 +737,6 @@ export function LiveVoicePanel() {
               <div className="ml-6 rounded-3xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)]/50 px-4 py-2.5 text-sm italic text-[var(--mn-dark-text)] animate-pulse">
                 {locale === "hi" ? "सुन रहा हूँ: " : "Hearing: "}
                 {interimTranscript}
-              </div>
-            )}
-
-            {/* Embedded Agmarknet Market Rate Card */}
-            {mandiRateContext && (() => {
-              const rateTier =
-                typeof mandiRateContext.userRate === "number"
-                  ? getRateHealthTier(
-                      mandiRateContext.userRate,
-                      mandiRateContext.modalPrice,
-                      mandiRateContext.mspFloor
-                    )
-                  : null;
-              return (
-                <div
-                  className={cn(
-                    "mr-4 rounded-3xl p-4 text-sm shadow-xs",
-                    rateTier
-                      ? `${rateTier.bgClass} ${rateTier.textClass}`
-                      : "mn-tint-green text-[var(--mn-dark-text)]"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <TrendingUp className="h-4 w-4 shrink-0" />
-                      <span>
-                        {mandiRateContext.mandiName} • {mandiRateContext.commodity}
-                      </span>
-                    </div>
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-0.5 text-xs font-bold",
-                        rateTier
-                          ? rateTier.pillClass
-                          : "bg-white text-[var(--mn-primary)]"
-                      )}
-                    >
-                      {rateTier
-                        ? rateTier.tier === "good"
-                          ? "Good"
-                          : rateTier.tier === "okayish"
-                            ? "Okayish"
-                            : "Low"
-                        : "Gov Rate"}
-                    </span>
-                  </div>
-                  <p className="mt-1 font-semibold tabular-nums">
-                    Modal: {formatINRCompact(mandiRateContext.modalPrice)}/q
-                    {mandiRateContext.mspFloor
-                      ? ` • MSP: ${formatINRCompact(mandiRateContext.mspFloor)}`
-                      : ""}
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Embedded Unit Conversion Card */}
-            {unitConversion && (
-              <div className="mr-4 rounded-3xl bg-[var(--mn-soft-green)]/70 p-4 text-sm shadow-xs">
-                <p className="text-xs font-bold text-[var(--mn-primary)]">
-                  {locale === "hi" ? "माप रूपांतरण" : "Mandi Unit Conversion"}
-                </p>
-                <p className="mt-1 text-base font-extrabold tabular-nums text-[var(--mn-dark-text)]">
-                  {unitConversion.value} {unitConversion.fromUnit} ={" "}
-                  {unitConversion.convertedValue} {unitConversion.toUnit}{" "}
-                  <span className="text-xs font-semibold text-[var(--mn-muted-text)]">
-                    ({unitConversion.kgEquivalent} kg)
-                  </span>
-                </p>
-              </div>
-            )}
-
-            {/* Zero-Hallucination Sanity & Plausibility Suggestions */}
-            {sanityWarnings.length > 0 && (
-              <div className="mn-fade-up mr-4 rounded-3xl border-2 border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] p-4 text-xs space-y-2">
-                {sanityWarnings.map((w) => (
-                  <div key={w.code} className="space-y-2">
-                    <p className="font-bold text-[#6E470C]">{w.message}</p>
-                    {w.fixLabel && w.fixTranscript && (
-                      <button
-                        type="button"
-                        onClick={() => simulateUserTranscript(w.fixTranscript!)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--mn-primary)] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                      >
-                        ✓ {w.fixLabel}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Embedded Live Calculation Verdict Card (Decimal-Free INR) */}
-            {liveBreakdown && (
-              <div className="mn-fade-up mr-4 rounded-3xl bg-[var(--mn-surface)] p-5 text-sm shadow-xs space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[var(--mn-dark-text)]">
-                    {locale === "hi" ? "लाइव हिसाब" : "Live Calculation"}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {usingFallbackMic && (
-                      <span className="rounded-full bg-[var(--mn-soft-green)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mn-primary)]">
-                        Voice Ready
-                      </span>
-                    )}
-                    {weightCutPct > 2 && (
-                      <span className="rounded-full bg-[var(--mn-danger-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--mn-danger)]">
-                        {weightCutPct}% cut (&gt;2%)
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {apmcAlerts.length > 0 && (
-                  <div className="space-y-1.5">
-                    {apmcAlerts.map((alert) => (
-                      <div
-                        key={alert.code}
-                        className="flex items-start gap-2 rounded-2xl bg-[var(--mn-danger-soft)] px-3 py-2 text-xs font-semibold text-[var(--mn-danger)]"
-                      >
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{alert.message}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {mandiRateContext?.belowMsp && mandiRateContext.mspFloor && (
-                  <div className="flex items-start gap-2 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-3 py-2 text-xs font-semibold text-[#6E470C]">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      Below MSP ({formatINRCompact(mandiRateContext.mspFloor)}/q)
-                    </span>
-                  </div>
-                )}
-                {liveBreakdown.isNegativeSettlement && liveBreakdown.netSettlementAmount && (
-                  <div className="rounded-2xl bg-[var(--mn-danger-soft)] px-3.5 py-2.5 text-xs font-bold text-[var(--mn-danger)]">
-                    {locale === "hi"
-                      ? `सावधान: कुल खर्च बिक्री से ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} ज़्यादा हैं — आपको ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} देने पड़ेंगे।`
-                      : `Negative Settlement: charges exceed gross by ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} — you would owe ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))}.`}
-                  </div>
-                )}
-
-                {buyerQuestion && (
-                  <div className="rounded-2xl bg-[var(--mn-soft-green)] px-3.5 py-2.5 text-xs font-semibold text-[var(--mn-primary)]">
-                    💬 {buyerQuestion}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-3 text-center tabular-nums">
-                  <div>
-                    <p className="text-xs text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "मिलने थे" : "Payable"}
-                    </p>
-                    <p className="text-base font-extrabold text-[var(--mn-primary)]">
-                      {formatINRCompact(liveBreakdown.expectedPayment)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "मिले" : "Paid"}
-                    </p>
-                    <p className="text-base font-extrabold text-[var(--mn-dark-text)]">
-                      {formatINRCompact(liveBreakdown.totalReceived)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "अंतर" : "Diff"}
-                    </p>
-                    <p className="text-base font-extrabold text-[var(--mn-danger)]">
-                      {formatINRCompact(liveBreakdown.difference)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* 0.5-Second Mandi Fairness Meter */}
-                <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px] font-bold text-center">
-                  <div
-                    className={cn(
-                      "rounded-xl px-2 py-1.5",
-                      mandiRateContext && (mandiRateContext.rateDeltaVsModal ?? 0) < -50
-                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
-                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                    )}
-                  >
-                    {locale === "hi" ? "बाजार भाव" : "Market"}:{" "}
-                    {mandiRateContext && (mandiRateContext.rateDeltaVsModal ?? 0) < -50
-                      ? locale === "hi"
-                        ? "कम"
-                        : "Low"
-                      : locale === "hi"
-                        ? "सही"
-                        : "Fair"}
-                  </div>
-                  <div
-                    className={cn(
-                      "rounded-xl px-2 py-1.5",
-                      weightCutPct > 2
-                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
-                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                    )}
-                  >
-                    {locale === "hi" ? "कटौती" : "Cut"}: {weightCutPct <= 2 ? "≤2%" : `${weightCutPct}%`}
-                  </div>
-                  <div
-                    className={cn(
-                      "rounded-xl px-2 py-1.5",
-                      mandiRateContext?.belowMsp
-                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
-                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
-                    )}
-                  >
-                    MSP: {mandiRateContext?.belowMsp ? (locale === "hi" ? "कम" : "Below") : "OK"}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Voice vs. Parchi Cross-Examination Conflict Resolver */}
-            {receiptConflicts.length > 0 && (
-              <div className="mr-4 rounded-3xl border-2 border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] p-4 text-xs space-y-2.5">
-                <p className="font-extrabold text-[#6E470C]">
-                  {locale === "hi"
-                    ? "पर्ची बनाम आपकी बात — अंतर मिला"
-                    : "Voice vs. Parchi Mismatch Found"}
-                </p>
-                {receiptConflicts.map((c) => (
-                  <div key={c.field} className="rounded-2xl bg-white/90 p-3 space-y-2">
-                    <p className="font-bold text-[var(--mn-dark-text)]">
-                      {c.label}: {locale === "hi" ? "बोला" : "Spoken"}{" "}
-                      <span className="text-[var(--mn-primary)]">{c.farmerValue}</span> vs{" "}
-                      {locale === "hi" ? "पर्ची" : "Parchi"}{" "}
-                      <span className="text-[var(--mn-danger)]">{c.receiptValue}</span>
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setReceiptConflicts((prev) =>
-                            prev.filter((item) => item.field !== c.field)
-                          )
-                        }
-                        className="flex-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 py-1.5 font-bold text-[var(--mn-primary)] cursor-pointer"
-                      >
-                        {locale === "hi" ? "बोला हुआ रखें" : "Keep Spoken"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (
-                            c.receiptValue &&
-                            (c.field === "cropName" ||
-                              c.field === "grossWeight" ||
-                              c.field === "ratePerUnit")
-                          ) {
-                            dispatchEvent({
-                              type: "SALE_FIELD_UPDATED",
-                              field: c.field,
-                              value: c.receiptValue,
-                              source: "manual",
-                              timestamp: new Date().toISOString(),
-                            });
-                          }
-                          setReceiptConflicts((prev) =>
-                            prev.filter((item) => item.field !== c.field)
-                          );
-                        }}
-                        className="flex-1 rounded-xl bg-[var(--mn-primary)] px-2.5 py-1.5 font-bold text-white cursor-pointer"
-                      >
-                        {locale === "hi" ? "पर्ची मानें" : "Use Parchi"}
-                      </button>
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
 
@@ -1090,46 +817,248 @@ export function LiveVoicePanel() {
               </div>
             )}
 
-            {/* Embedded Captured Details Card (expandable via Details toggle) */}
-            {filledCount > 0 && showDetailsTable && (
-              <Card className="mn-fade-up">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-bold text-[var(--mn-primary)]">
-                    {t.voice.capturedTitle}
-                  </CardTitle>
-                  <span className="rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-xs font-bold text-[var(--mn-primary)]">
-                    {filledCount} / 6
-                  </span>
-                </CardHeader>
-                <CardContent className="space-y-1.5">
-                  <div className="divide-y divide-black/[0.05]">
-                    {checklist.map((row) => (
-                      <div
-                        key={row.label}
-                        className="flex min-h-9 items-center justify-between gap-2 py-1 text-xs"
-                      >
-                        <span className="text-[var(--mn-muted-text)]">{row.label}</span>
-                        {renderTextInputBar()}
-
-            <div className="flex items-center gap-2">
-                          <span className="font-semibold tabular-nums text-[var(--mn-dark-text)]">
-                            {row.value ?? "—"}
-                          </span>
-                          {row.value && (
-                            <ProvenanceBadge
-                              kind={row.confirmed ? "confirmed" : "heard"}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
             <div ref={chatEndRef} />
           </div>
+
+          {/* STATIC LIVE CARD BELOW CONVERSATION (Never moves chat bubbles) */}
+          {(liveBreakdown ||
+            mandiRateContext ||
+            unitConversion ||
+            sanityWarnings.length > 0 ||
+            receiptConflicts.length > 0 ||
+            (filledCount > 0 && showDetailsTable)) && (
+            <div className="shrink-0 mb-2 max-h-56 overflow-y-auto rounded-3xl border border-black/[0.06] bg-[var(--mn-surface)] p-3.5 text-xs shadow-xs space-y-2">
+              {/* Compact Header: Live Label + Mandi Rate + Fairness Pill */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[var(--mn-dark-text)]">
+                  {locale === "hi" ? "लाइव हिसाब" : "Live Hisaab"}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {mandiRateContext && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
+                      <TrendingUp className="h-3 w-3" />
+                      {mandiRateContext.mandiName}: {formatINRCompact(mandiRateContext.modalPrice)}/q
+                    </span>
+                  )}
+                  {weightCutPct > 2 && (
+                    <span className="rounded-full bg-[var(--mn-danger-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mn-danger)]">
+                      {weightCutPct}% {locale === "hi" ? "कटौती" : "cut"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 3-Number Static Summary */}
+              {liveBreakdown && (
+                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-2.5 text-center tabular-nums">
+                  <div>
+                    <p className="text-[11px] text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "मिलने थे" : "Payable"}
+                    </p>
+                    <p className="text-sm font-extrabold text-[var(--mn-primary)]">
+                      {formatINRCompact(liveBreakdown.expectedPayment)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "मिले" : "Paid"}
+                    </p>
+                    <p className="text-sm font-extrabold text-[var(--mn-dark-text)]">
+                      {formatINRCompact(liveBreakdown.totalReceived)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--mn-muted-text)]">
+                      {locale === "hi" ? "अंतर" : "Diff"}
+                    </p>
+                    <p className="text-sm font-extrabold text-[var(--mn-danger)]">
+                      {formatINRCompact(liveBreakdown.difference)}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {unitConversion && (
+                <p className="rounded-xl bg-[var(--mn-soft-green)]/60 px-2.5 py-1.5 text-[11px] font-bold text-[var(--mn-primary)] tabular-nums">
+                  {unitConversion.value} {unitConversion.fromUnit} = {unitConversion.convertedValue}{" "}
+                  {unitConversion.toUnit} ({unitConversion.kgEquivalent} kg)
+                </p>
+              )}
+
+              {sanityWarnings.map((w) => (
+                <div
+                  key={w.code}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-3 py-2 text-[11px] font-bold text-[#6E470C]"
+                >
+                  <span>{w.message}</span>
+                  {w.fixLabel && w.fixTranscript && (
+                    <button
+                      type="button"
+                      onClick={() => simulateUserTranscript(w.fixTranscript!)}
+                      className="rounded-full bg-[var(--mn-primary)] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      ✓ {w.fixLabel}
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {liveBreakdown?.isNegativeSettlement && liveBreakdown.netSettlementAmount && (
+                <div className="rounded-2xl bg-[var(--mn-danger-soft)] px-3 py-2 text-[11px] font-bold text-[var(--mn-danger)]">
+                  {locale === "hi"
+                    ? `सावधान: खर्च बिक्री से ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))} ज़्यादा हैं।`
+                    : `Alert: charges exceed sale by ${formatINRCompact(Math.abs(Number(liveBreakdown.netSettlementAmount)))}.`}
+                </div>
+              )}
+
+              {apmcAlerts.length > 0 && (
+                <div className="flex items-start gap-1.5 rounded-2xl bg-[var(--mn-danger-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--mn-danger)]">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{apmcAlerts[0].message}</span>
+                </div>
+              )}
+
+              {mandiRateContext?.belowMsp && mandiRateContext.mspFloor && (
+                <div className="flex items-center gap-1.5 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-3 py-1.5 text-[11px] font-semibold text-[#6E470C]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {locale === "hi"
+                      ? `MSP (${formatINRCompact(mandiRateContext.mspFloor)}/q) से कम भाव`
+                      : `Below MSP (${formatINRCompact(mandiRateContext.mspFloor)}/q)`}
+                  </span>
+                </div>
+              )}
+
+              {buyerQuestion && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--mn-soft-green)] px-3 py-2 text-[11px] font-semibold text-[var(--mn-primary)]">
+                  <span>💬 {buyerQuestion}</span>
+                  <button
+                    type="button"
+                    onClick={() => speakText(buyerQuestion)}
+                    aria-label="Play buyer question"
+                    className="shrink-0 rounded-full bg-white p-1.5 text-[var(--mn-primary)] shadow-xs cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {receiptConflicts.map((c) => (
+                <div
+                  key={c.field}
+                  className="rounded-2xl bg-[var(--mn-warm-accent-soft)] p-2.5 space-y-1.5"
+                >
+                  <p className="font-bold text-[#6E470C]">
+                    {c.label}: {c.farmerValue} vs {c.receiptValue}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReceiptConflicts((prev) =>
+                          prev.filter((item) => item.field !== c.field)
+                        )
+                      }
+                      className="flex-1 rounded-xl bg-white px-2 py-1 font-bold text-[var(--mn-primary)] cursor-pointer"
+                    >
+                      {locale === "hi" ? "बोला हुआ रखें" : "Keep Spoken"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          c.receiptValue &&
+                          (c.field === "cropName" ||
+                            c.field === "grossWeight" ||
+                            c.field === "ratePerUnit")
+                        ) {
+                          dispatchEvent({
+                            type: "SALE_FIELD_UPDATED",
+                            field: c.field,
+                            value: c.receiptValue,
+                            source: "manual",
+                            timestamp: new Date().toISOString(),
+                          });
+                        }
+                        setReceiptConflicts((prev) =>
+                          prev.filter((item) => item.field !== c.field)
+                        );
+                      }}
+                      className="flex-1 rounded-xl bg-[var(--mn-primary)] px-2 py-1 font-bold text-white cursor-pointer"
+                    >
+                      {locale === "hi" ? "पर्ची मानें" : "Use Parchi"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {filledCount > 0 && showDetailsTable && (
+                <div className="divide-y divide-black/[0.05] border-t border-black/[0.05] pt-1.5">
+                  <h3 className="pb-1 text-xs font-bold text-[var(--mn-primary)]">
+                    {t.voice.capturedTitle}
+                  </h3>
+                  {checklist.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex min-h-8 items-center justify-between gap-2 py-1 text-xs"
+                    >
+                      <span className="text-[var(--mn-muted-text)]">{row.label}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold tabular-nums text-[var(--mn-dark-text)]">
+                          {row.value ?? "—"}
+                        </span>
+                        {row.value && (
+                          <ProvenanceBadge
+                            kind={row.confirmed ? "confirmed" : "heard"}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* END-OF-CONVERSATION "SAVE PARCHI?" PROMPT */}
+          {state === "disconnected" &&
+            transcripts.length > 0 &&
+            (filledCount >= 2 || Boolean(liveBreakdown)) &&
+            !draft.savedSaleId &&
+            !savePromptDismissed && (
+              <div className="shrink-0 mb-2 rounded-3xl border border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)] p-3.5 space-y-2.5">
+                <p className="text-sm font-bold text-[var(--mn-dark-text)]">
+                  {locale === "hi"
+                    ? "क्या इस सौदे की पक्की पर्ची सेव करें? (बाद में देखने के लिए)"
+                    : "Save this sale's Pakki Parchi so you can access it later?"}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={calculating}
+                    onClick={() => {
+                      confirmAllCaptured();
+                      void handleCalculateAndSave();
+                    }}
+                    className="flex-1 rounded-2xl"
+                  >
+                    {calculating
+                      ? "..."
+                      : locale === "hi"
+                        ? "हाँ, पर्ची सेव करें"
+                        : "Yes, Save Parchi"}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setSavePromptDismissed(true)}
+                    className="min-h-9 rounded-2xl bg-white px-3.5 text-xs font-bold text-[var(--mn-muted-text)] cursor-pointer"
+                  >
+                    {locale === "hi" ? "बाद में" : "Not now"}
+                  </button>
+                </div>
+              </div>
+            )}
 
           {/* FIXED BOTTOM VOICE ACTION DOCK */}
           <div className="mt-auto space-y-2 border-t border-black/[0.05] bg-[var(--mn-background)] pt-2.5 pb-1">

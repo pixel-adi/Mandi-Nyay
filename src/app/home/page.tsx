@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Camera, History, MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
+import { Camera, History, MapPin, MessageSquare, Mic, TrendingUp } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
@@ -128,28 +128,40 @@ export default function FarmerHomePage() {
           )}
         </section>
 
-        {/* 2 Big Low-Literacy Friendly Action Tiles */}
-        <section className="grid grid-cols-2 gap-3">
+        {/* 3 Big Low-Literacy Friendly Action Tiles */}
+        <section className="grid grid-cols-3 gap-2.5">
           <Link
             href="/receipt"
-            className="mn-neu-card flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--mn-border)]/70 p-4 text-center transition-transform active:scale-95"
+            className="mn-neu-card flex flex-col items-center gap-2 rounded-3xl border border-[var(--mn-border)]/70 p-3.5 text-center transition-transform active:scale-95"
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E3EEF6] text-[#1F5F8B]">
-              <Camera className="h-6 w-6" />
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E3EEF6] text-[#1F5F8B]">
+              <Camera className="h-5 w-5" />
             </span>
-            <span className="text-sm font-bold text-[var(--mn-dark-text)]">
+            <span className="text-xs font-bold text-[var(--mn-dark-text)]">
               {t.home.intentReceipt}
             </span>
           </Link>
 
           <Link
-            href="/history"
-            className="mn-neu-card flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--mn-border)]/70 p-4 text-center transition-transform active:scale-95"
+            href="/rates"
+            className="mn-neu-card flex flex-col items-center gap-2 rounded-3xl border border-[var(--mn-border)]/70 p-3.5 text-center transition-transform active:scale-95"
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
-              <History className="h-6 w-6" />
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--mn-warm-accent-soft)] text-[#6E470C]">
+              <TrendingUp className="h-5 w-5" />
             </span>
-            <span className="text-sm font-bold text-[var(--mn-dark-text)]">
+            <span className="text-xs font-bold text-[var(--mn-dark-text)]">
+              {rCopy.ratesTitle}
+            </span>
+          </Link>
+
+          <Link
+            href="/history"
+            className="mn-neu-card flex flex-col items-center gap-2 rounded-3xl border border-[var(--mn-border)]/70 p-3.5 text-center transition-transform active:scale-95"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
+              <History className="h-5 w-5" />
+            </span>
+            <span className="text-xs font-bold text-[var(--mn-dark-text)]">
               {t.home.intentHistory}
             </span>
           </Link>
@@ -185,34 +197,25 @@ export default function FarmerHomePage() {
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
               {ratesData.rates.slice(0, 4).map((rate) => {
-                const up = rate.trendDelta >= 0;
                 const aboveMsp =
-                  rate.mspFloor !== undefined && rate.modalPrice >= rate.mspFloor;
+                  rate.mspFloor === undefined || rate.modalPrice >= rate.mspFloor;
                 return (
                   <Link
                     key={rate.commodity}
                     href={`/review?crop=${encodeURIComponent(
                       rate.displayName
                     )}&rate=${rate.modalPrice}`}
-                    className="flex min-w-[145px] shrink-0 flex-col gap-1 rounded-2xl bg-white/95 p-3 shadow-xs transition-transform active:scale-[0.98]"
+                    className="flex min-w-[130px] shrink-0 flex-col gap-1 rounded-2xl bg-white/95 p-3 shadow-xs transition-transform active:scale-[0.98]"
                   >
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="truncate text-xs font-bold text-[var(--mn-dark-text)]">
                         {rate.commodity}
                       </span>
-                      {rate.trendDelta !== 0 && (
-                        <span
-                          className={`inline-flex items-center text-[10px] font-bold ${
-                            up ? "text-[#1E4D36]" : "text-[#B83A2D]"
-                          }`}
-                        >
-                          {up ? (
-                            <TrendingUp className="h-3 w-3" />
-                          ) : (
-                            <TrendingDown className="h-3 w-3" />
-                          )}
-                        </span>
-                      )}
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          aboveMsp ? "bg-[#1E4D36]" : "bg-[#D97706]"
+                        }`}
+                      />
                     </div>
                     <p className="text-base font-extrabold tabular-nums text-[var(--mn-primary)]">
                       ₹{rate.modalPrice.toLocaleString("en-IN")}
@@ -220,17 +223,6 @@ export default function FarmerHomePage() {
                         /q
                       </span>
                     </p>
-                    {rate.mspFloor ? (
-                      <span
-                        className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          aboveMsp
-                            ? "bg-[#E7F4E4] text-[#1E4D36]"
-                            : "bg-[#FEF5DC] text-[#7A5110]"
-                        }`}
-                      >
-                        MSP ₹{rate.mspFloor.toLocaleString("en-IN")}
-                      </span>
-                    ) : null}
                   </Link>
                 );
               })}

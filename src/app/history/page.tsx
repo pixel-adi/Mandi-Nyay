@@ -239,7 +239,7 @@ export default function HistoryPage() {
                 className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[var(--mn-primary)] shadow-xs cursor-pointer hover:bg-white"
               >
                 <Download className="h-3 w-3" />
-                <span>FPO CSV</span>
+                <span>{locale === "hi" ? "लिस्ट डाउनलोड" : "Download List"}</span>
               </button>
             )}
           </div>

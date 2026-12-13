@@ -227,11 +227,27 @@ export default function ReconcileResultsPage() {
                 <li>{t.reconcile.reason1}</li>
                 <li>{t.reconcile.reason2}</li>
               </ul>
-              <div className="rounded-xl bg-[var(--mn-soft-green)] p-3 text-[var(--mn-dark-text)]">
-                {t.reconcile.askBuyerPrefix}{" "}
-                <b>
-                  “₹{reconciliation.difference} {t.reconcile.askBuyerSuffix}”
-                </b>
+              <div className="flex items-start justify-between gap-2 rounded-xl bg-[var(--mn-soft-green)] p-3 text-sm text-[var(--mn-dark-text)]">
+                <div>
+                  {t.reconcile.askBuyerPrefix}{" "}
+                  <b>
+                    “₹{reconciliation.difference} {t.reconcile.askBuyerSuffix}”
+                  </b>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void speakWithSarvamFallback({
+                      text: `₹${reconciliation.difference} ${t.reconcile.askBuyerSuffix}`,
+                      locale,
+                    })
+                  }
+                  aria-label="Play buyer question"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[var(--mn-primary)] shadow-xs cursor-pointer"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{locale === "hi" ? "सुनें" : "Listen"}</span>
+                </button>
               </div>
               <p className="text-[11px]">{t.reconcile.neutralNote}</p>
             </CardContent>
