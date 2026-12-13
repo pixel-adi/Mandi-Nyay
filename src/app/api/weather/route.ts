@@ -23,9 +23,10 @@ export async function GET(req: NextRequest) {
       daily?: { precipitation_probability_max?: number[] };
     };
     const tempC = json.current?.temperature_2m ?? null;
-    const rainChancePct = Math.max(
-      ...(json.daily?.precipitation_probability_max ?? [0])
-    );
+    const probs = Array.isArray(json.daily?.precipitation_probability_max)
+      ? json.daily.precipitation_probability_max.filter((n) => Number.isFinite(n))
+      : [];
+    const rainChancePct = probs.length > 0 ? Math.max(...probs) : 0;
     const moistureRisk = rainChancePct >= 45 ? "high" : "normal";
 
     return NextResponse.json({

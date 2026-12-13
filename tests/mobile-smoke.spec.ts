@@ -14,7 +14,8 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page.goto("/");
     await assertNoHorizontalOverflow(page);
 
-    // Wait for auto-advancing splash if active (no Skip button)
+    // Wait for 3.6s auto-advancing splash & React hydration
+    await page.waitForTimeout(3800);
     await expect(page.locator("h1")).toContainText("बोलकर अपनी फसल का सही हिसाब जानें", {
       timeout: 7000,
     });
@@ -148,6 +149,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     context,
   }) => {
     await page.goto("/voice");
+    await page.waitForLoadState("networkidle");
     await context.setOffline(true);
 
     const input = page.getByPlaceholder(/Type or use keyboard mic|यहाँ बोलकर|येथे टाइप/i);
