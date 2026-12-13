@@ -50,6 +50,7 @@ export function LiveVoicePanel() {
   const [quickRate, setQuickRate] = useState("");
   const [quickPaid, setQuickPaid] = useState("");
   const [manualInput, setManualInput] = useState("");
+  const [showDetailsTable, setShowDetailsTable] = useState(false);
   const [showChatsSheet, setShowChatsSheet] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -516,7 +517,7 @@ export function LiveVoicePanel() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {t.voice.samples.map((phrase, idx) => (
+              {t.voice.samples.slice(0, 2).map((phrase, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -609,6 +610,15 @@ export function LiveVoicePanel() {
                 {slot.label}
               </span>
             ))}
+            {filledCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDetailsTable((v) => !v)}
+                className="shrink-0 rounded-full bg-[var(--mn-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--mn-dark-text)] shadow-xs cursor-pointer"
+              >
+                {locale === "hi" ? "विवरण" : "Details"} {filledCount}/6 {showDetailsTable ? "▴" : "▾"}
+              </button>
+            )}
           </div>
 
           {errorMessage && (
@@ -735,9 +745,9 @@ export function LiveVoicePanel() {
               </div>
             )}
 
-            {/* Embedded Live Calculation Card (Decimal-Free INR) */}
+            {/* Embedded Live Calculation Verdict Card (Decimal-Free INR) */}
             {liveBreakdown && (
-              <div className="mr-4 rounded-3xl bg-[var(--mn-surface)] p-4 text-sm shadow-xs space-y-2.5">
+              <div className="mn-fade-up mr-4 rounded-3xl bg-[var(--mn-surface)] p-5 text-sm shadow-xs space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-[var(--mn-dark-text)]">
                     {locale === "hi" ? "लाइव हिसाब" : "Live Calculation"}
@@ -982,9 +992,9 @@ export function LiveVoicePanel() {
               </div>
             )}
 
-            {/* Embedded Captured Details Card (accessible inside scroll flow) */}
-            {filledCount > 0 && (
-              <Card>
+            {/* Embedded Captured Details Card (expandable via Details toggle) */}
+            {filledCount > 0 && showDetailsTable && (
+              <Card className="mn-fade-up">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm font-bold text-[var(--mn-primary)]">
                     {t.voice.capturedTitle}

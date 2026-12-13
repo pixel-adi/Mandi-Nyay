@@ -394,48 +394,40 @@ function ReviewTransactionForm({
         </Link>
       </div>
 
-      {/* Listen & Confirm Audio Summary Card */}
-      <button
-        type="button"
-        onClick={handleListenSummary}
-        className="mn-neu-card flex w-full items-center gap-3.5 rounded-2xl border border-[var(--mn-primary)]/25 bg-[var(--mn-soft-green)] p-4 text-left transition-colors hover:bg-[#dcead9] cursor-pointer"
-      >
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mn-primary)] text-white">
+      {/* Unified Compact Audio & Voice Bar */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={handleListenSummary}
+          className="mn-neu-card flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--mn-soft-green)] px-3 py-2.5 text-xs font-bold text-[var(--mn-primary)] transition-colors hover:bg-[#dcead9] cursor-pointer"
+        >
           {speaking ? (
-            <VolumeX className="h-5 w-5" />
+            <VolumeX className="h-4 w-4 shrink-0" />
           ) : (
-            <Volume2 className="h-5 w-5" />
+            <Volume2 className="h-4 w-4 shrink-0" />
           )}
-        </span>
-        <div>
-          <p className="text-sm font-bold text-[var(--mn-dark-text)]">
+          <span className="truncate">
             {speaking ? t.reconcile.stopListenBtn : t.reconcile.listenBtn}
-          </p>
-          <p className="text-xs text-[var(--mn-muted-text)]">
-            {t.review.listenHint}
-          </p>
-        </div>
-      </button>
+          </span>
+        </button>
 
-      {/* Voice Correction Prompt (Voice First, Manual Secondary) */}
-      <Link
-        href="/voice"
-        className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-surface)] px-4 py-3 text-xs text-[var(--mn-dark-text)] hover:bg-[var(--mn-soft-green)]/30"
-      >
-        <span>{t.review.voiceCorrectionHint}</span>
-        <Mic className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
-      </Link>
+        <Link
+          href="/voice"
+          className="mn-neu-card flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--mn-surface)] px-3 py-2.5 text-xs font-bold text-[var(--mn-dark-text)] transition-colors hover:bg-[var(--mn-soft-green)]/40"
+        >
+          <Mic className="h-4 w-4 shrink-0 text-[var(--mn-primary)]" />
+          <span className="truncate">{t.review.voiceBtn}</span>
+        </Link>
+      </div>
 
-      {/* Explicit Demo Preset Loader */}
+      {/* Slim Demo Preset Pill */}
       <button
         type="button"
         onClick={() => applyPreset("wheat-shortfall")}
-        className="flex w-full items-center justify-between rounded-2xl border border-[var(--mn-warm-accent)]/60 bg-[var(--mn-warm-accent-soft)] px-4 py-3 text-left text-xs font-semibold text-[var(--mn-dark-text)] cursor-pointer hover:bg-[#faeac8]"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--mn-warm-accent-soft)] px-3.5 py-2 text-xs font-semibold text-[#6E470C] cursor-pointer hover:bg-[#faeac8]"
       >
-        <span className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 shrink-0" />
-          <span>{t.review.quickPresetsLabel}</span>
-        </span>
+        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+        <span>{t.review.quickPresetsLabel}</span>
       </button>
 
       {error && (

@@ -63,6 +63,7 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await page
       .getByRole("button", { name: /25 quintals of wheat/i })
       .click();
+    await page.getByRole("button", { name: /Details/i }).click();
     await expect(
       page.getByRole("heading", { name: "Captured Details" })
     ).toBeVisible();

@@ -135,3 +135,18 @@ select:focus-visible {
 .animate-pulse-ring {
   animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
+
+@keyframes mn-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mn-fade-up {
+  animation: mn-fade-up 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

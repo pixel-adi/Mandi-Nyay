@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudRain, MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
+import { MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
@@ -103,7 +103,7 @@ export default function FarmerHomePage() {
 
   return (
     <MobileShell>
-      <div className="space-y-8">
+      <div className="space-y-9">
         {/* Voice-First Hero with Subtle Neumorphic Lottie Orb */}
         <section className="flex flex-col items-center pt-3 text-center">
           <p className="text-xs font-medium text-[var(--mn-muted-text)]">
@@ -253,6 +253,7 @@ export default function FarmerHomePage() {
                   </h3>
                   <p className="truncate text-[11px] font-medium text-[var(--mn-primary)]">
                     {ratesData.mandi.name}
+                    {weatherAdvisory ? ` • ${weatherAdvisory}` : ""}
                   </p>
                 </div>
               </div>
@@ -319,13 +320,6 @@ export default function FarmerHomePage() {
                 );
               })}
             </div>
-
-            {weatherAdvisory && (
-              <div className="flex items-center gap-2 rounded-2xl bg-white/80 px-3 py-2 text-[11px] font-semibold text-[var(--mn-dark-text)]">
-                <CloudRain className="h-3.5 w-3.5 shrink-0 text-[#1F5F8B]" />
-                <span>{weatherAdvisory}</span>
-              </div>
-            )}
           </div>
 
         {/* Recent Torn-Paper Receipts */}
