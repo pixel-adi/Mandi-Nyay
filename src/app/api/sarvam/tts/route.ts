@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isSupportedLocale, type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
-import { getSarvamApiKey } from "@/lib/sarvam-key";
+import { getSarvamSubscriptionKey } from "@/lib/sarvam-key";
 
 const TtsRequestSchema = z.object({
   text: z.string().trim().min(1).max(600),
@@ -36,7 +36,7 @@ async function callSarvamTts(
 }
 
 export async function POST(req: NextRequest) {
-  const apiKey = getSarvamApiKey();
+  const apiKey = getSarvamSubscriptionKey();
   if (!apiKey) {
     return NextResponse.json({ fallback: true, reason: "no_key" }, { status: 200 });
   }

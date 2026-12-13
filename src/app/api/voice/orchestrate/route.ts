@@ -11,6 +11,7 @@ import {
 import type { SaleDraft, TransactionEvent } from "@/transactions/events";
 import { applyTransactionEvent } from "@/transactions/reducer";
 import { reconcileSale } from "@/finance/engine";
+import { getSarvamSubscriptionKey } from "@/lib/sarvam-key";
 import {
   applyMspComparison,
   buildVoiceAssistantReply,
@@ -64,7 +65,7 @@ async function upgradeWithLiveAgmarknet(
 async function extractWithSarvamFallback(
   transcript: string
 ): Promise<TransactionEvent[]> {
-  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  const apiKey = getSarvamSubscriptionKey();
   if (!apiKey || !/\d/.test(transcript)) return [];
 
   try {

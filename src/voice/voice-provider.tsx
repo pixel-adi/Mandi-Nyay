@@ -10,9 +10,14 @@ import { pickNaturalVoice } from "@/lib/i18n/tts-client";
 import { loadLocalSales, type SavedSaleRecord } from "@/db/local-history";
 import { formatINRCompact } from "@/lib/finance/format-inr";
 import type { SaleDraft, TransactionEvent } from "@/transactions/events";
-import { createEmptyDraft } from "@/transactions/reducer";
-import { runLocalVoiceOrchestration } from "./local-orchestrator";
-import type { reconcileSale } from "@/finance/engine";
+import { applyTransactionEvent, createEmptyDraft } from "@/transactions/reducer";
+import { reconcileSale } from "@/finance/engine";
+import {
+  findMandiById,
+  getDefaultMandiForLocale,
+  matchBenchmarkRateForCrop,
+} from "@/lib/rates/mandi-rates";
+import { applyMspComparison, runLocalVoiceOrchestration } from "./local-orchestrator";
 import type { ApmcAlert } from "@/finance/types";
 import type {
   VoiceMandiRateContext,
@@ -92,6 +97,7 @@ interface VoiceContextValue {
   loadChat: (chatId: string) => void;
   deleteChat: (chatId: string) => void;
   seedChatFromSale: (sale: SavedSaleRecord) => void;
+  refreshBreakdownFromDraft: (nextDraft: SaleDraft) => void;
   speakText: (text: string, overrideLocale?: Locale) => void;
   simulateUserTranscript: (content: string) => void;
 }
@@ -757,19 +763,140 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     [activeChatId, startNewChat]
   );
 
+  const refreshBreakdownFromDraft = useCallback(
+    (nextDraft: SaleDraft) => {
+      draftRef.current = nextDraft;
+      if (nextDraft.grossWeight?.value && nextDraft.ratePerUnit?.value) {
+        const bd = reconcileSale({
+          items: [
+            {
+              cropName: nextDraft.cropName?.value ?? "Crop Sale",
+              grossWeight: nextDraft.grossWeight.value,
+              weightUnit: nextDraft.weightUnit?.value ?? "quintal",
+              ratePerUnit: nextDraft.ratePerUnit.value,
+              rateUnit: nextDraft.rateUnit?.value ?? "quintal",
+            },
+          ],
+          deductions: nextDraft.deductions,
+          payments: nextDraft.payments,
+        });
+        setLiveBreakdown(bd);
+        setApmcAlerts(bd.apmcAlerts ?? []);
+        setWeightCutPct(bd.weightCutPct ?? 0);
+        setShouldPromptReceiptPhoto(false);
+      }
+      if (nextDraft.cropName?.value) {
+        const mandi = findMandiById(undefined) ?? getDefaultMandiForLocale(locale);
+        const bench = matchBenchmarkRateForCrop(nextDraft.cropName.value, mandi.id);
+        if (bench) {
+          setMandiRateContext(
+            applyMspComparison(
+              {
+                mandiName: mandi.name,
+                commodity: bench.commodity,
+                modalPrice: bench.modalPrice,
+                mspFloor: bench.mspFloor,
+                source: "benchmark",
+              },
+              nextDraft
+            )
+          );
+        }
+      }
+    },
+    [locale]
+  );
+
   const seedChatFromSale = useCallback(
     (sale: SavedSaleRecord) => {
+      const diffNum = Number(sale.breakdown.difference || 0);
+      const isSettled = sale.breakdown.outcome === "MATCHED" || diffNum <= 1;
+      const cleanCrop = sale.cropName.split("(")[0].trim();
+      const resumePrompt = isSettled
+        ? locale === "hi"
+          ? `पिछला हिसाब खुल गया: ${cleanCrop} (${formatINRCompact(sale.breakdown.expectedPayment)}) पूरा चुकता हो चुका है। आज का भाव देखना है या नया हिसाब शुरू करें?`
+          : `Welcome back — your ${cleanCrop} sale (${formatINRCompact(sale.breakdown.expectedPayment)}) is already settled. Would you like to check today's rates or start a new sale?`
+        : locale === "hi"
+          ? `पिछला हिसाब खुल गया: ${cleanCrop} में ${formatINRCompact(diffNum)} अभी बाकी हैं। क्या आपको बाकी पैसे मिल गए?`
+          : `Welcome back — ${formatINRCompact(diffNum)} is still pending on your ${cleanCrop} sale. Did the buyer pay the remaining balance?`;
+
       if (sale.voiceChatId && savedChats.some((c) => c.id === sale.voiceChatId)) {
         loadChat(sale.voiceChatId);
+        setTranscripts((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}-resume`,
+            role: "assistant",
+            content: resumePrompt,
+            timestamp: new Date().toISOString(),
+          },
+        ]);
         return;
       }
+
       clearTranscripts();
-      resetDraft();
-      const seedPrompt = `${sale.weightLabel ?? "25 quintal"} ${sale.cropName.split("(")[0].trim()} ${sale.rateLabel ? `at ${sale.rateLabel}` : ""}, received ₹${sale.breakdown.totalReceived}`;
+      const now = new Date().toISOString();
+      const weightParts = (sale.weightLabel ?? "").split(" ");
+      const rateClean = (sale.rateLabel ?? "").replace(/[^\d.]/g, "");
+      let seededDraft = createEmptyDraft(`draft_${sale.id}`, now);
+      const evs: TransactionEvent[] = [
+        {
+          type: "SALE_FIELD_UPDATED",
+          field: "cropName",
+          value: sale.cropName,
+          source: "manual",
+          timestamp: now,
+        },
+      ];
+      if (weightParts[0] && !Number.isNaN(Number(weightParts[0]))) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "grossWeight",
+          value: weightParts[0],
+          source: "manual",
+          timestamp: now,
+        });
+      }
+      if (rateClean) {
+        evs.push({
+          type: "SALE_FIELD_UPDATED",
+          field: "ratePerUnit",
+          value: rateClean,
+          source: "manual",
+          timestamp: now,
+        });
+      }
+      if (Number(sale.breakdown.totalReceived) > 0) {
+        evs.push({
+          type: "SALE_PAYMENT_ADDED",
+          payment: {
+            id: `pay_resume_${Date.now()}`,
+            amount: sale.breakdown.totalReceived,
+            mode: "cash",
+            confirmed: true,
+          },
+          timestamp: now,
+        });
+      }
+      for (const ev of evs) {
+        seededDraft = applyTransactionEvent(seededDraft, ev);
+      }
+      draftRef.current = seededDraft;
+      syncDraftToTransactionContext(seededDraft);
+      setLiveBreakdown(sale.breakdown);
+      setApmcAlerts(sale.breakdown.apmcAlerts ?? []);
+      setWeightCutPct(sale.breakdown.weightCutPct ?? 0);
       setActiveChatId(`chat_${Date.now()}`);
-      appendTranscript("user", seedPrompt);
+      setTranscripts([
+        {
+          id: `${Date.now()}-resume`,
+          role: "assistant",
+          content: resumePrompt,
+          timestamp: now,
+        },
+      ]);
     },
-    [appendTranscript, clearTranscripts, loadChat, resetDraft, savedChats]
+    [clearTranscripts, loadChat, locale, savedChats, syncDraftToTransactionContext]
   );
 
   const clearAutoSaveFlag = useCallback(() => {
@@ -825,6 +952,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         loadChat,
         deleteChat,
         seedChatFromSale,
+        refreshBreakdownFromDraft,
         speakText,
         simulateUserTranscript,
       }}

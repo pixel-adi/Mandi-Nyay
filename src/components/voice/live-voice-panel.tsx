@@ -31,6 +31,8 @@ import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { loadLocalSales, saveLocalSale } from "@/db/local-history";
 import { reconcileSale } from "@/finance/engine";
+import type { TransactionEvent } from "@/transactions/events";
+import { applyTransactionEvent } from "@/transactions/reducer";
 import { compareReceiptWithDraft, type ReceiptFieldComparison } from "@/receipts/comparator";
 import { getRateHealthTier } from "@/lib/rates/mandi-rates";
 import { formatINRCompact } from "@/lib/finance/format-inr";
@@ -84,6 +86,7 @@ export function LiveVoicePanel() {
     loadChat,
     deleteChat,
     seedChatFromSale,
+    refreshBreakdownFromDraft,
     speakText,
     simulateUserTranscript,
   } = useVoiceAgent();
@@ -266,7 +269,10 @@ export function LiveVoicePanel() {
           fields?: {
             cropName?: string;
             grossWeight?: string;
+            weightUnit?: "kg" | "quintal" | "tonne";
             ratePerUnit?: string;
+            rateUnit?: "kg" | "quintal" | "tonne";
+            transportDeduction?: string;
             totalPaid?: string;
           };
         };
@@ -290,16 +296,17 @@ export function LiveVoicePanel() {
         const conflicts = comparisons.filter((c) => c.status === "CONFLICT");
         setReceiptConflicts(conflicts);
 
-        if (conflicts.length > 0) {
+        if (conflicts.length > 0 && state === "disconnected") {
           const first = conflicts[0];
           const conflictSpeech =
             locale === "hi"
               ? `ध्यान दें: आपने ${first.label} ${first.farmerValue} बताया, लेकिन पर्ची में ${first.receiptValue} लिखा है। नीचे सही मान चुनें।`
               : `Hold on — your spoken ${first.label} (${first.farmerValue}) differs from the parchi (${first.receiptValue}). Please choose which to keep below.`;
           speakText(conflictSpeech);
-        } else {
+        } else if (conflicts.length === 0) {
+          const receiptEvents: TransactionEvent[] = [];
           if (fields.cropName) {
-            dispatchEvent({
+            receiptEvents.push({
               type: "SALE_FIELD_UPDATED",
               field: "cropName",
               value: fields.cropName,
@@ -308,7 +315,7 @@ export function LiveVoicePanel() {
             });
           }
           if (fields.grossWeight) {
-            dispatchEvent({
+            receiptEvents.push({
               type: "SALE_FIELD_UPDATED",
               field: "grossWeight",
               value: fields.grossWeight,
@@ -316,8 +323,17 @@ export function LiveVoicePanel() {
               timestamp: now,
             });
           }
+          if (fields.weightUnit) {
+            receiptEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "weightUnit",
+              value: fields.weightUnit,
+              source: "receipt",
+              timestamp: now,
+            });
+          }
           if (fields.ratePerUnit) {
-            dispatchEvent({
+            receiptEvents.push({
               type: "SALE_FIELD_UPDATED",
               field: "ratePerUnit",
               value: fields.ratePerUnit,
@@ -325,6 +341,52 @@ export function LiveVoicePanel() {
               timestamp: now,
             });
           }
+          if (fields.rateUnit) {
+            receiptEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "rateUnit",
+              value: fields.rateUnit,
+              source: "receipt",
+              timestamp: now,
+            });
+          }
+          if (fields.transportDeduction && Number(fields.transportDeduction) > 0) {
+            receiptEvents.push({
+              type: "SALE_DEDUCTION_ADDED",
+              deduction: {
+                id: `rcpt_tr_${Date.now()}`,
+                label: "Transport / भाड़ा",
+                kind: "transport",
+                amountOrQty: fields.transportDeduction,
+                confirmed: false,
+              },
+              timestamp: now,
+            });
+          }
+          if (
+            fields.totalPaid &&
+            Number(fields.totalPaid) >= 0 &&
+            draft.payments[0]?.amount !== fields.totalPaid
+          ) {
+            receiptEvents.push({
+              type: "SALE_PAYMENT_ADDED",
+              payment: {
+                id: `rcpt_pay_${Date.now()}`,
+                amount: fields.totalPaid,
+                mode: "cash",
+                confirmed: false,
+              },
+              replace: draft.payments.length > 0 && !draft.payments[0].confirmed,
+              timestamp: now,
+            });
+          }
+
+          let updatedDraft = draft;
+          for (const ev of receiptEvents) {
+            dispatchEvent(ev);
+            updatedDraft = applyTransactionEvent(updatedDraft, ev);
+          }
+          refreshBreakdownFromDraft(updatedDraft);
         }
         dispatchEvent({
           type: "RECEIPT_ANALYZED",
