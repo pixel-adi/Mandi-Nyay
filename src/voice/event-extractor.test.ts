@@ -61,4 +61,22 @@ describe("Off-script Voice Event Extractor", () => {
     const rate2 = bare.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "ratePerUnit");
     expect(rate2 && "value" in rate2 ? rate2.value : "").toBe("2400");
   });
+
+  it("normalizes Devanagari multipliers (सौ, हज़ार, लाख) without ASCII \\b bug", () => {
+    expect(normalizeIndianNumbers("24 सौ के भाव, 50 हज़ार मिले")).toBe(
+      "2400 के भाव, 50000 मिले"
+    );
+    expect(normalizeIndianNumbers("दो हजार चार सौ के भाव")).toBe("2400 के भाव");
+
+    const events = extractEventsFromTranscript(
+      "25 क्विंटल गेहूँ 24 सौ के भाव से बेचा, 50 हज़ार रुपये नकद मिले"
+    );
+    const weight = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "grossWeight");
+    const rate = events.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "ratePerUnit");
+    const payment = events.find((e) => e.type === "SALE_PAYMENT_ADDED");
+
+    expect(weight && "value" in weight ? weight.value : "").toBe("25");
+    expect(rate && "value" in rate ? rate.value : "").toBe("2400");
+    expect(payment && "payment" in payment ? payment.payment.amount : "").toBe("50000");
+  });
 });

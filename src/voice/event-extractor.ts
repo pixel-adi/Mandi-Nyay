@@ -95,28 +95,73 @@ function normalizeUnicodeDigits(input: string): string {
   });
 }
 
+const DEVANAGARI_NUMBER_WORDS: Array<[RegExp, string]> = [
+  [/(^|[\s,।])(?:डेढ़|डेढ)(?=$|[\s,।])/g, "$11.5"],
+  [/(^|[\s,।])(?:ढाई)(?=$|[\s,।])/g, "$12.5"],
+  [/(^|[\s,।])(?:एक)(?=$|[\s,।])/g, "$11"],
+  [/(^|[\s,।])(?:दो)(?=$|[\s,।])/g, "$12"],
+  [/(^|[\s,।])(?:तीन)(?=$|[\s,।])/g, "$13"],
+  [/(^|[\s,।])(?:चार)(?=$|[\s,।])/g, "$14"],
+  [/(^|[\s,।])(?:पाँच|पांच)(?=$|[\s,।])/g, "$15"],
+  [/(^|[\s,।])(?:छह|छे)(?=$|[\s,।])/g, "$16"],
+  [/(^|[\s,।])(?:सात)(?=$|[\s,।])/g, "$17"],
+  [/(^|[\s,।])(?:आठ)(?=$|[\s,।])/g, "$18"],
+  [/(^|[\s,।])(?:नौ)(?=$|[\s,।])/g, "$19"],
+  [/(^|[\s,।])(?:दस)(?=$|[\s,।])/g, "$110"],
+  [/(^|[\s,।])(?:पंद्रह|पन्द्रह)(?=$|[\s,।])/g, "$115"],
+  [/(^|[\s,।])(?:बीस)(?=$|[\s,।])/g, "$120"],
+  [/(^|[\s,।])(?:चौबीस)(?=$|[\s,।])/g, "$124"],
+  [/(^|[\s,।])(?:पच्चीस)(?=$|[\s,।])/g, "$125"],
+  [/(^|[\s,।])(?:तीस)(?=$|[\s,।])/g, "$130"],
+  [/(^|[\s,।])(?:चालीस)(?=$|[\s,।])/g, "$140"],
+  [/(^|[\s,।])(?:पचास)(?=$|[\s,।])/g, "$150"],
+  [/(^|[\s,।])(?:साठ)(?=$|[\s,।])/g, "$160"],
+  [/(^|[\s,।])(?:सत्तर)(?=$|[\s,।])/g, "$170"],
+  [/(^|[\s,।])(?:अस्सी)(?=$|[\s,।])/g, "$180"],
+  [/(^|[\s,।])(?:नब्बे)(?=$|[\s,।])/g, "$190"],
+];
+
 /**
- * Normalizes Indian shorthand ("50k", "1.5 lakh"), Unicode digits, and spoken number words.
+ * Normalizes Indian shorthand ("50k", "50 हज़ार", "24 सौ", "1.5 लाख"), Unicode digits, and spoken number words.
  */
 export function normalizeIndianNumbers(raw: string): string {
-  let text = normalizeUnicodeDigits(raw)
-    .replace(/(\d+(?:\.\d+)?)\s*(?:lakh|lac|लाख)\b/gi, (_, n) =>
-      String(Math.round(Number(n) * 100000))
-    )
-    .replace(/(\d+(?:\.\d+)?)\s*k\b/gi, (_, n) =>
-      String(Math.round(Number(n) * 1000))
-    )
-    .replace(/(\d+(?:\.\d+)?)\s*(?:hazar|hazaar|हज़ार|हजार)\b/gi, (_, n) =>
-      String(Math.round(Number(n) * 1000))
-    )
-    .replace(/(\d+(?:\.\d+)?)\s*(?:sau|सौ)\b/gi, (_, n) =>
-      String(Math.round(Number(n) * 100))
-    );
+  let text = normalizeUnicodeDigits(raw);
 
-  // Replace standalone spoken Hindi number words (e.g. "pachis quintal" -> "25 quintal")
+  // 1. Replace standalone spoken Roman & Devanagari number words BEFORE multiplier expansion
   for (const [word, num] of Object.entries(HINDI_NUMBER_WORDS)) {
     text = text.replace(new RegExp(`\\b${word}\\b`, "gi"), String(num));
   }
+  for (const [pattern, replacement] of DEVANAGARI_NUMBER_WORDS) {
+    text = text.replace(pattern, replacement);
+  }
+
+  // 2. Compound spoken thousands + hundreds (e.g. "2 हजार 4 सौ" -> "2400", "2 हजार 400" -> "2400")
+  text = text
+    .replace(
+      /(\d+(?:\.\d+)?)\s*(?:thousand|hazar|hazaar|हज़ार|हजार)\s+(\d+(?:\.\d+)?)\s*(?:hundred|sau|सौ)(?=$|[\s,।.!?;:])/gi,
+      (_, th, hu) => String(Math.round(Number(th) * 1000 + Number(hu) * 100))
+    )
+    .replace(
+      /(\d+(?:\.\d+)?)\s*(?:thousand|hazar|hazaar|हज़ार|हजार)\s+(\d{1,3})(?=$|[\s,।.!?;:])/gi,
+      (_, th, rem) => String(Math.round(Number(th) * 1000 + Number(rem)))
+    );
+
+  // 3. Single Indian/English multipliers (NOTE: avoid ASCII \b after Devanagari!)
+  text = text
+    .replace(/(\d+(?:\.\d+)?)\s*(?:lakh|lac|लाख)(?=$|[\s,।.!?;:])/gi, (_, n) =>
+      String(Math.round(Number(n) * 100000))
+    )
+    .replace(/(\d+(?:\.\d+)?)\s*k(?=$|[\s,।.!?;:])/gi, (_, n) =>
+      String(Math.round(Number(n) * 1000))
+    )
+    .replace(
+      /(\d+(?:\.\d+)?)\s*(?:thousand|hazar|hazaar|हज़ार|हजार)(?=$|[\s,।.!?;:])/gi,
+      (_, n) => String(Math.round(Number(n) * 1000))
+    )
+    .replace(
+      /(\d+(?:\.\d+)?)\s*(?:hundred|sau|सौ)(?=$|[\s,।.!?;:])/gi,
+      (_, n) => String(Math.round(Number(n) * 100))
+    );
 
   return text;
 }
@@ -257,10 +302,10 @@ export function extractEventsFromTranscript(
   // 3. Rate detection (supports English, Hindi, Marathi, and common typos like "in 1800 per quicntal")
   const rateMatch =
     transcript.match(
-      /(?:₹|rs\.?|rupees?|rate(?:\s+(?:is|was|of))?|sold\s+(?:at|for)|in|at|@|भाव|दर|दराने|दरात)\s*[:\-]?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|प्रती|प्रति|ka bhav|mein|me|ला)?\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(?:₹|\brs\.?|\brupees?|\brate(?:\s+(?:is|was|of))?|\bsold\s+(?:at|for)|\bin|\bat|@|भाव|दर|दराने|दरात)\s*[:\-]?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees?|रुपये|रुपए)?\s*(?:per|\/|के भाव|दराने|प्रती|प्रति|ka bhav|mein|me|ला)?\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     ) ??
     transcript.match(
-      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|दरात|चा भाव|प्रती|प्रति|ka bhav|mein becha|me becha|ला विकले|मध्ये विकले)\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees?|रुपये|रुपए)?\s*(?:per|\/|के भाव|के हिसाब|दराने|दरात|चा भाव|प्रती|प्रति|ka bhav|mein becha|me becha|ला विकले|मध्ये विकले)\s*(qu?i[nc]*t[ae]?l?s?|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     );
   let matchedRate = false;
   if (rateMatch && Number(cleanNumber(rateMatch[1])) >= 20) {
@@ -370,7 +415,7 @@ export function extractEventsFromTranscript(
 
   // 6. Payment received detection
   const receivedMatch = transcript.match(
-    /(?:received|got|paid|gave\s*me|mila|mile|मिले|मिळाले|दिले)\s*(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)|(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:received|mila|mile|मिले|मिळाले|दिले)/i
+    /(?:received|got|paid|gave\s*me|mila|mile|मिले|मिला|मिळाले|दिले)\s*(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)|(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*(?:rupees?|rs\.?|रुपये|रुपए|नकद|कैश|cash|ही))*\s*(?:received|mila|mile|मिले|मिला|मिळाले|दिले)/i
   );
   const receivedAmt = receivedMatch?.[1] ?? receivedMatch?.[2];
   if (receivedAmt) {
