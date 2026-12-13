@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   detectVoiceIntent,
+  extractAssistantSummarySync,
   extractEventsFromTranscript,
   extractUnitConversionQuery,
   normalizeIndianNumbers,
@@ -78,5 +79,20 @@ describe("Off-script Voice Event Extractor", () => {
     expect(weight && "value" in weight ? weight.value : "").toBe("25");
     expect(rate && "value" in rate ? rate.value : "").toBe("2400");
     expect(payment && "payment" in payment ? payment.payment.amount : "").toBe("50000");
+  });
+
+  it("syncs assistant spoken Hindi reconciliation summary to exact live card numbers", () => {
+    const assistantMsg =
+      "देखिए भाई साहब, आपका हिसाब ये बनता है। पंद्रह क्विंटल सोयाबीन तीन हज़ार के भाव से बेचने पर, कटौती के बाद आपके कुल चौवालीस हज़ार पचास रुपये बनने चाहिए थे। आपको बीस हज़ार रुपये मिले हैं, तो अभी चौबीस हज़ार पचास रुपये और मिलने बाकी हैं।";
+    const synced = extractAssistantSummarySync(assistantMsg);
+    expect(synced).toEqual({
+      cropName: "Soybean (सोयाबीन)",
+      grossWeight: "15",
+      weightUnit: "quintal",
+      ratePerUnit: "3000",
+      expectedPayment: 44050,
+      totalReceived: 20000,
+      difference: 24050,
+    });
   });
 });

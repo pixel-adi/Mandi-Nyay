@@ -95,31 +95,36 @@ function normalizeUnicodeDigits(input: string): string {
   });
 }
 
-const DEVANAGARI_NUMBER_WORDS: Array<[RegExp, string]> = [
-  [/(^|[\s,।])(?:डेढ़|डेढ)(?=$|[\s,।])/g, "$11.5"],
-  [/(^|[\s,।])(?:ढाई)(?=$|[\s,।])/g, "$12.5"],
-  [/(^|[\s,।])(?:एक)(?=$|[\s,।])/g, "$11"],
-  [/(^|[\s,।])(?:दो)(?=$|[\s,।])/g, "$12"],
-  [/(^|[\s,।])(?:तीन)(?=$|[\s,।])/g, "$13"],
-  [/(^|[\s,।])(?:चार)(?=$|[\s,।])/g, "$14"],
-  [/(^|[\s,।])(?:पाँच|पांच)(?=$|[\s,।])/g, "$15"],
-  [/(^|[\s,।])(?:छह|छे)(?=$|[\s,।])/g, "$16"],
-  [/(^|[\s,।])(?:सात)(?=$|[\s,।])/g, "$17"],
-  [/(^|[\s,।])(?:आठ)(?=$|[\s,।])/g, "$18"],
-  [/(^|[\s,।])(?:नौ)(?=$|[\s,।])/g, "$19"],
-  [/(^|[\s,।])(?:दस)(?=$|[\s,।])/g, "$110"],
-  [/(^|[\s,।])(?:पंद्रह|पन्द्रह)(?=$|[\s,।])/g, "$115"],
-  [/(^|[\s,।])(?:बीस)(?=$|[\s,।])/g, "$120"],
-  [/(^|[\s,।])(?:चौबीस)(?=$|[\s,।])/g, "$124"],
-  [/(^|[\s,।])(?:पच्चीस)(?=$|[\s,।])/g, "$125"],
-  [/(^|[\s,।])(?:तीस)(?=$|[\s,।])/g, "$130"],
-  [/(^|[\s,।])(?:चालीस)(?=$|[\s,।])/g, "$140"],
-  [/(^|[\s,।])(?:पचास)(?=$|[\s,।])/g, "$150"],
-  [/(^|[\s,।])(?:साठ)(?=$|[\s,।])/g, "$160"],
-  [/(^|[\s,।])(?:सत्तर)(?=$|[\s,।])/g, "$170"],
-  [/(^|[\s,।])(?:अस्सी)(?=$|[\s,।])/g, "$180"],
-  [/(^|[\s,।])(?:नब्बे)(?=$|[\s,।])/g, "$190"],
-];
+const DEVANAGARI_NUMBER_MAP: Record<string, string> = {
+  "डेढ़": "1.5", "डेढ": "1.5", "ढाई": "2.5",
+  "एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पाँच": "5", "पांच": "5",
+  "छह": "6", "छे": "6", "सात": "7", "आठ": "8", "नौ": "9", "दस": "10",
+  "ग्यारह": "11", "बारह": "12", "तेरह": "13", "चौदह": "14", "पंद्रह": "15", "पन्द्रह": "15",
+  "सोलह": "16", "सत्रह": "17", "अठारह": "18", "उन्नीस": "19", "बीस": "20",
+  "इक्कीस": "21", "बाईस": "22", "तेईस": "23", "चौबीस": "24", "पच्चीस": "25",
+  "छब्बीस": "26", "सत्ताईस": "27", "अट्ठाईस": "28", "उनतीस": "29", "तीस": "30",
+  "इकतीस": "31", "बत्तीस": "32", "तैंतीस": "33", "चौंतीस": "34", "पैंतीस": "35",
+  "छत्तीस": "36", "सैंतीस": "37", "अड़तीस": "38", "उनतालीस": "39", "चालीस": "40",
+  "इकतालीस": "41", "बयालीस": "42", "तैंतालीस": "43", "चौवालीस": "44", "चवालीस": "44", "पैंतालीस": "45",
+  "छियालीस": "46", "सैंतालीस": "47", "अड़तालीस": "48", "उनचास": "49", "पचास": "50",
+  "इक्यावन": "51", "बावन": "52", "तिरेपन": "53", "तिरपन": "53", "चौवन": "54", "पचपन": "55",
+  "छप्पन": "56", "सत्तावन": "57", "अट्ठावन": "58", "उनसठ": "59", "साठ": "60",
+  "इकसठ": "61", "बासठ": "62", "तिरसठ": "63", "चौंसठ": "64", "पैंसठ": "65",
+  "छियासठ": "66", "सड़सठ": "67", "अड़सठ": "68", "उनहत्तर": "69", "सत्तर": "70",
+  "इकहत्तर": "71", "बहत्तर": "72", "तिहत्तर": "73", "चौहत्तर": "74", "पचहत्तर": "75",
+  "छिहत्तर": "76", "सतहत्तर": "77", "अठहत्तर": "78", "उनासी": "79", "अस्सी": "80",
+  "इक्यासी": "81", "बयासी": "82", "तिरासी": "83", "चौरासी": "84", "पचासी": "85",
+  "छियासी": "86", "सत्तासी": "87", "अट्ठासी": "88", "नवासी": "89", "नब्बे": "90",
+  "इक्यानवे": "91", "बानवे": "92", "तिरानवे": "93", "चौरानवे": "94", "पचानवे": "95",
+  "छियानवे": "96", "सत्तानवे": "97", "अट्ठानवे": "98", "निन्यानवे": "99",
+};
+
+const DEVANAGARI_NUMBER_WORDS: Array<[RegExp, string]> = Object.entries(
+  DEVANAGARI_NUMBER_MAP
+).map(([word, num]) => [
+  new RegExp(`(^|[\\s,।.!?;:])${word}(?=$|[\\s,।.!?;:])`, "g"),
+  `$1${num}`,
+]);
 
 /**
  * Normalizes Indian shorthand ("50k", "50 हज़ार", "24 सौ", "1.5 लाख"), Unicode digits, and spoken number words.
@@ -485,4 +490,102 @@ export function extractEventsFromTranscript(
   }
 
   return events.filter((ev) => TransactionEventSchema.safeParse(ev).success);
+}
+
+export interface AssistantSummarySync {
+  cropName?: string;
+  grossWeight?: string;
+  weightUnit?: WeightUnit;
+  ratePerUnit?: string;
+  expectedPayment: number;
+  totalReceived: number;
+  difference: number;
+}
+
+/**
+ * Parses an assistant reconciliation recap (e.g. Sarvam Samvaad spoken summary)
+ * so the static Live Hisaab card stays 100% synchronized with what the agent just told the farmer.
+ */
+export function extractAssistantSummarySync(
+  rawAssistantText: string
+): AssistantSummarySync | null {
+  const text = normalizeIndianNumbers(rawAssistantText);
+
+  const expectedMatch =
+    text.match(
+      /(?:कुल|total|payable|expected|बनने\s*चाहिए\s*थे|मिलने\s*थे)[^0-9₹]{0,20}(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)/i
+    ) ??
+    text.match(
+      /(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:रुपये|रुपए|rupees?)?\s*(?:बनने\s*चाहिए\s*थे|मिलने\s*चाहिए\s*थे|मिलने\s*थे|होने\s*चाहिए|payable|expected)/i
+    );
+
+  const receivedMatch =
+    text.match(
+      /(?:आपको|आपने|received|paid|got)[^0-9₹]{0,18}(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:रुपये|रुपए|rupees?)?\s*(?:मिले|मिला|मिळाले|प्राप्त|received|paid)?/i
+    ) ??
+    text.match(
+      /(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:रुपये|रुपए|rupees?)?\s*(?:मिले|मिला|मिळाले|received|paid)/i
+    );
+
+  if (!expectedMatch || !receivedMatch) return null;
+
+  const expectedPayment = Number(cleanNumber(expectedMatch[1]));
+  const totalReceived = Number(cleanNumber(receivedMatch[1]));
+  if (
+    !Number.isFinite(expectedPayment) ||
+    expectedPayment <= 0 ||
+    !Number.isFinite(totalReceived) ||
+    totalReceived < 0
+  ) {
+    return null;
+  }
+
+  const diffMatch =
+    text.match(
+      /(?:अभी|बाकी|अंतर|shortfall|remaining|pending|difference)[^0-9₹]{0,18}(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)/i
+    ) ??
+    text.match(
+      /(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:रुपये|रुपए|rupees?)?\s*(?:और\s*मिलने\s*बाकी|बाकी\s*हैं|कम\s*मिले|short|remaining|pending)/i
+    );
+
+  const parsedDiff = diffMatch ? Number(cleanNumber(diffMatch[1])) : NaN;
+  const difference =
+    Number.isFinite(parsedDiff) && parsedDiff >= 0
+      ? parsedDiff
+      : Math.max(0, expectedPayment - totalReceived);
+
+  let cropName: string | undefined;
+  for (const { pattern, canonical } of CROP_PATTERNS) {
+    if (pattern.test(text)) {
+      cropName = canonical;
+      break;
+    }
+  }
+
+  let grossWeight: string | undefined;
+  let weightUnit: WeightUnit | undefined;
+  const weightMatch = text.match(
+    /(\d+(?:,\d+)*(?:\.\d+)?)\s*(qu?i[nc]*t[ae]?l?s?|qtl|tonnes?|tons?|kg|kilo|kilograms?|mann|man|maund|bori|bags?|क्विंटल|किलो|टन|मन|बोरी)/i
+  );
+  if (weightMatch) {
+    const ext = normalizeExtendedUnit(weightMatch[2]);
+    const base = toBaseWeight(cleanNumber(weightMatch[1]), ext);
+    grossWeight = base.value;
+    weightUnit = base.unit;
+  }
+
+  const rateMatch = text.match(
+    /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:रुपये|रुपए|rupees?)?\s*(?:के भाव|के हिसाब|दराने|per\s*quintal|\/q)/i
+  );
+  const ratePerUnit = rateMatch ? cleanNumber(rateMatch[1]) : undefined;
+
+  return {
+    cropName,
+    grossWeight,
+    weightUnit,
+    ratePerUnit,
+    expectedPayment,
+    totalReceived,
+    difference,
+  };
 }

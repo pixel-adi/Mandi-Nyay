@@ -19,6 +19,7 @@ import {
 } from "@/lib/rates/mandi-rates";
 import { getStoredMandiId } from "@/lib/rates/selected-mandi";
 import { applyMspComparison, runLocalVoiceOrchestration } from "./local-orchestrator";
+import { extractAssistantSummarySync } from "./event-extractor";
 import type { SanitySuggestion } from "./sanity-checker";
 import type { ApmcAlert } from "@/finance/types";
 import type {
@@ -428,6 +429,102 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               })
             );
           });
+      } else if (role === "assistant") {
+        const synced = extractAssistantSummarySync(content);
+        if (synced) {
+          const now = new Date().toISOString();
+          const syncEvents: TransactionEvent[] = [];
+          if (synced.cropName) {
+            syncEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "cropName",
+              value: synced.cropName,
+              source: "voice",
+              timestamp: now,
+            });
+          }
+          if (synced.grossWeight) {
+            syncEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "grossWeight",
+              value: synced.grossWeight,
+              source: "voice",
+              timestamp: now,
+            });
+          }
+          if (synced.weightUnit) {
+            syncEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "weightUnit",
+              value: synced.weightUnit,
+              source: "voice",
+              timestamp: now,
+            });
+          }
+          if (synced.ratePerUnit) {
+            syncEvents.push({
+              type: "SALE_FIELD_UPDATED",
+              field: "ratePerUnit",
+              value: synced.ratePerUnit,
+              source: "voice",
+              timestamp: now,
+            });
+          }
+          syncEvents.push({
+            type: "SALE_PAYMENT_ADDED",
+            payment: {
+              id: `pay_sync_${Date.now()}`,
+              amount: String(synced.totalReceived),
+              mode: "cash",
+              confirmed: false,
+            },
+            replace: true,
+            timestamp: now,
+          });
+
+          let updatedDraft = draftRef.current;
+          for (const ev of syncEvents) {
+            updatedDraft = applyTransactionEvent(updatedDraft, ev);
+          }
+          draftRef.current = updatedDraft;
+          dispatchEvents(syncEvents);
+
+          setLiveBreakdown((prev) => ({
+            outcome: synced.difference > 1 ? "UNEXPLAINED_SHORTFALL" : "MATCHED",
+            grossAmount:
+              prev?.grossAmount ?? synced.expectedPayment.toFixed(2),
+            quantityDeductionAmount: prev?.quantityDeductionAmount ?? "0.00",
+            monetaryDeductionAmount: prev?.monetaryDeductionAmount ?? "0.00",
+            expectedPayment: synced.expectedPayment.toFixed(2),
+            totalReceived: synced.totalReceived.toFixed(2),
+            pendingPromisedAmount: "0.00",
+            difference: synced.difference.toFixed(2),
+            effectiveWeightKg: prev?.effectiveWeightKg ?? "0.00",
+            warnings: prev?.warnings ?? [],
+            missingFields: [],
+          }));
+
+          const cropForBench = synced.cropName ?? updatedDraft.cropName?.value;
+          if (cropForBench) {
+            const mandi =
+              findMandiById(getStoredMandiId()) ?? getDefaultMandiForLocale(locale);
+            const bench = matchBenchmarkRateForCrop(cropForBench, mandi.id);
+            if (bench) {
+              setMandiRateContext(
+                applyMspComparison(
+                  {
+                    mandiName: mandi.name,
+                    commodity: bench.commodity,
+                    modalPrice: bench.modalPrice,
+                    mspFloor: bench.mspFloor,
+                    source: "benchmark",
+                  },
+                  updatedDraft
+                )
+              );
+            }
+          }
+        }
       }
     },
     [clearTranscripts, dispatchEvents, locale, speakText]
