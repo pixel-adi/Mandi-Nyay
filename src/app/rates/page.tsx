@@ -23,6 +23,7 @@ import {
   getDefaultMandiForLocale,
   type MandiRatesResponse,
 } from "@/lib/rates/mandi-rates";
+import { useSelectedMandiId } from "@/lib/rates/selected-mandi";
 import { cn } from "@/lib/cn";
 
 export default function MandiRatesPage() {
@@ -30,7 +31,7 @@ export default function MandiRatesPage() {
   const rCopy = getRatesCopy(locale);
 
   const defaultMandi = getDefaultMandiForLocale(locale);
-  const [selectedMandiId, setSelectedMandiId] = useState<string>(defaultMandi.id);
+  const [selectedMandiId, setSelectedMandiId] = useSelectedMandiId(defaultMandi.id);
   const [data, setData] = useState<MandiRatesResponse>(() => ({
     mandi: defaultMandi,
     source: "benchmark",

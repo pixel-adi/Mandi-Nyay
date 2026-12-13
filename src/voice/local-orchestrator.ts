@@ -15,6 +15,7 @@ import {
   extractUnitConversionQuery,
   type VoiceActionIntent,
 } from "@/voice/event-extractor";
+import { checkDraftSanity, type SanitySuggestion } from "@/voice/sanity-checker";
 
 export type ReconciliationBreakdown = ReturnType<typeof reconcileSale>;
 
@@ -47,6 +48,7 @@ export interface LocalVoiceOrchestrationResult {
   mandiRateContext: VoiceMandiRateContext | null;
   unitConversion: VoiceUnitConversionResult | null;
   apmcAlerts: ApmcAlert[];
+  sanityWarnings: SanitySuggestion[];
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   assistantReply: string;
@@ -164,6 +166,7 @@ export function buildVoiceAssistantReply(params: {
   hasWeight?: boolean;
   hasRate?: boolean;
   hasPayment?: boolean;
+  sanityWarnings?: SanitySuggestion[];
 }): string {
   const copy = LOCALE_COPY[params.locale] ?? LOCALE_COPY.en;
   const parts: string[] = [];
@@ -241,6 +244,10 @@ export function buildVoiceAssistantReply(params: {
     } else {
       parts.push(copy.askMissingRatePay(cleanCrop));
     }
+  }
+
+  if (params.sanityWarnings && params.sanityWarnings.length > 0) {
+    parts.push(params.sanityWarnings[0].message);
   }
 
   if (params.shouldPromptPhoto) {
@@ -370,6 +377,12 @@ export function runLocalVoiceOrchestration(params: {
 
   const weightCutPct = liveBreakdown?.weightCutPct ?? 0;
   const apmcAlerts = liveBreakdown?.apmcAlerts ?? [];
+  const sanityWarnings = checkDraftSanity({
+    draft: nextDraft,
+    rateCtx: mandiRateContext,
+    breakdown: liveBreakdown,
+    locale,
+  });
   const shouldPromptReceiptPhoto =
     detectedIntent === "upload_receipt" ||
     (nextDraft.payments.length > 0 && liveBreakdown?.outcome === "UNEXPLAINED_SHORTFALL") ||
@@ -392,6 +405,7 @@ export function runLocalVoiceOrchestration(params: {
     hasWeight: Boolean(nextDraft.grossWeight?.value),
     hasRate: Boolean(nextDraft.ratePerUnit?.value),
     hasPayment: nextDraft.payments.length > 0,
+    sanityWarnings,
   });
 
   return {
@@ -403,6 +417,7 @@ export function runLocalVoiceOrchestration(params: {
     mandiRateContext,
     unitConversion,
     apmcAlerts,
+    sanityWarnings,
     shouldPromptReceiptPhoto,
     weightCutPct,
     assistantReply,

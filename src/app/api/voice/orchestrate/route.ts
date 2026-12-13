@@ -11,6 +11,7 @@ import {
 import type { SaleDraft, TransactionEvent } from "@/transactions/events";
 import { applyTransactionEvent } from "@/transactions/reducer";
 import { reconcileSale } from "@/finance/engine";
+import { checkDraftSanity } from "@/voice/sanity-checker";
 import { getSarvamSubscriptionKey } from "@/lib/sarvam-key";
 import {
   applyMspComparison,
@@ -217,6 +218,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const sanityWarnings = checkDraftSanity({
+      draft: base.nextDraft,
+      rateCtx: mandiRateContext,
+      breakdown: base.liveBreakdown,
+      locale: base.detectedLocale,
+    });
+
     const assistantReply = buildVoiceAssistantReply({
       locale: base.detectedLocale,
       breakdown: base.liveBreakdown,
@@ -228,6 +236,7 @@ export async function POST(req: NextRequest) {
       hasWeight: Boolean(base.nextDraft.grossWeight?.value),
       hasRate: Boolean(base.nextDraft.ratePerUnit?.value),
       hasPayment: base.nextDraft.payments.length > 0,
+      sanityWarnings,
     });
 
     return NextResponse.json({
@@ -239,6 +248,7 @@ export async function POST(req: NextRequest) {
       mandiRateContext,
       unitConversion: base.unitConversion,
       apmcAlerts: base.apmcAlerts,
+      sanityWarnings,
       shouldPromptReceiptPhoto: base.shouldPromptReceiptPhoto,
       weightCutPct: base.weightCutPct,
       assistantReply,

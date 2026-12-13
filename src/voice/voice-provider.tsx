@@ -17,7 +17,9 @@ import {
   getDefaultMandiForLocale,
   matchBenchmarkRateForCrop,
 } from "@/lib/rates/mandi-rates";
+import { getStoredMandiId } from "@/lib/rates/selected-mandi";
 import { applyMspComparison, runLocalVoiceOrchestration } from "./local-orchestrator";
+import type { SanitySuggestion } from "./sanity-checker";
 import type { ApmcAlert } from "@/finance/types";
 import type {
   VoiceMandiRateContext,
@@ -80,6 +82,7 @@ interface VoiceContextValue {
   mandiRateContext: VoiceMandiRateContext | null;
   unitConversion: VoiceUnitConversionResult | null;
   apmcAlerts: ApmcAlert[];
+  sanityWarnings: SanitySuggestion[];
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   latestAssistantReply: string | null;
@@ -136,6 +139,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [unitConversion, setUnitConversion] =
     useState<VoiceUnitConversionResult | null>(null);
   const [apmcAlerts, setApmcAlerts] = useState<ApmcAlert[]>([]);
+  const [sanityWarnings, setSanityWarnings] = useState<SanitySuggestion[]>([]);
   const [shouldPromptReceiptPhoto, setShouldPromptReceiptPhoto] =
     useState(false);
   const [weightCutPct, setWeightCutPct] = useState(0);
@@ -254,6 +258,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setMandiRateContext(null);
     setUnitConversion(null);
     setApmcAlerts([]);
+    setSanityWarnings([]);
     setShouldPromptReceiptPhoto(false);
     setWeightCutPct(0);
     setLatestAssistantReply(null);
@@ -281,6 +286,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           mandiRateContext?: VoiceMandiRateContext | null;
           unitConversion?: VoiceUnitConversionResult | null;
           apmcAlerts?: ApmcAlert[];
+          sanityWarnings?: SanitySuggestion[];
           shouldPromptReceiptPhoto?: boolean;
           weightCutPct?: number;
           assistantReply?: string;
@@ -304,6 +310,9 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           }
           if (Array.isArray(data.apmcAlerts)) {
             setApmcAlerts(data.apmcAlerts);
+          }
+          if (Array.isArray(data.sanityWarnings)) {
+            setSanityWarnings(data.sanityWarnings);
           }
           if (typeof data.shouldPromptReceiptPhoto === "boolean") {
             setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
@@ -381,6 +390,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
             runLocalVoiceOrchestration({
               transcript: content,
               locale,
+              mandiId: getStoredMandiId(),
               draft: draftRef.current,
             })
           );
@@ -393,6 +403,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           body: JSON.stringify({
             transcript: content,
             locale,
+            mandiId: getStoredMandiId(),
             draft: draftRef.current,
           }),
         })
@@ -407,6 +418,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               runLocalVoiceOrchestration({
                 transcript: content,
                 locale,
+                mandiId: getStoredMandiId(),
                 draft: draftRef.current,
               })
             );
@@ -786,7 +798,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         setShouldPromptReceiptPhoto(false);
       }
       if (nextDraft.cropName?.value) {
-        const mandi = findMandiById(undefined) ?? getDefaultMandiForLocale(locale);
+        const mandi =
+          findMandiById(getStoredMandiId()) ?? getDefaultMandiForLocale(locale);
         const bench = matchBenchmarkRateForCrop(nextDraft.cropName.value, mandi.id);
         if (bench) {
           setMandiRateContext(
@@ -935,6 +948,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         mandiRateContext,
         unitConversion,
         apmcAlerts,
+        sanityWarnings,
         shouldPromptReceiptPhoto,
         weightCutPct,
         latestAssistantReply,

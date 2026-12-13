@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
   AlertTriangle,
   ArrowLeft,
   Camera,
@@ -18,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
+import { LottiePlayer } from "@/components/ui/lottie-player";
 import { StepProgress } from "@/components/layout/step-progress";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -160,17 +160,11 @@ export default function ReconcileResultsPage() {
                 : "border-[var(--mn-danger)]/40 bg-[var(--mn-danger-soft)]"
           )}
         >
-          <div className="flex items-start gap-3">
-            {isGood ? (
-              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[var(--mn-primary)]" />
-            ) : (
-              <AlertTriangle
-                className={cn(
-                  "mt-0.5 h-6 w-6 shrink-0",
-                  !isWarn ? "text-[var(--mn-danger)]" : "text-[var(--mn-dark-text)]"
-                )}
-              />
-            )}
+          <div className="flex items-center gap-3">
+            <LottiePlayer
+              src={isGood ? "/lotties/mascot-success.json" : "/lotties/mascot-retry.json"}
+              className="h-14 w-14 shrink-0"
+            />
             <div>
               <h1 className="text-xl font-bold text-[var(--mn-dark-text)]">
                 {outcomeMeta.title}

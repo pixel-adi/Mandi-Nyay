@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
+import { Camera, History, MapPin, MessageSquare, Mic, TrendingDown, TrendingUp } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { PaperReceiptCard } from "@/components/receipts/paper-receipt-card";
@@ -13,10 +13,12 @@ import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
+  findMandiById,
   getBenchmarkRatesForMandi,
   getDefaultMandiForLocale,
   type MandiRatesResponse,
 } from "@/lib/rates/mandi-rates";
+import { useSelectedMandiId } from "@/lib/rates/selected-mandi";
 
 export default function FarmerHomePage() {
   const router = useRouter();
@@ -27,23 +29,25 @@ export default function FarmerHomePage() {
   const lastChat = savedChats[0];
   const { setReconciliation, dispatchEvent } = useTransactionDraft();
   const recentTwo = savedSales.slice(0, 2);
-  const carouselRef = useRef<HTMLDivElement>(null);
-  const [activeCard, setActiveCard] = useState(0);
 
   const defaultMandi = getDefaultMandiForLocale(locale);
+  const [selectedMandiId] = useSelectedMandiId(defaultMandi.id);
+  const activeMandi = findMandiById(selectedMandiId) ?? defaultMandi;
   const [weatherAdvisory, setWeatherAdvisory] = useState<string | null>(null);
   const [ratesData, setRatesData] = useState<MandiRatesResponse>(() => ({
-    mandi: defaultMandi,
+    mandi: activeMandi,
     source: "benchmark",
     updatedAt: "",
-    rates: getBenchmarkRatesForMandi(defaultMandi.id),
+    rates: getBenchmarkRatesForMandi(activeMandi.id),
   }));
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
-        const res = await fetch(`/api/mandi-rates?locale=${locale}`);
+        const res = await fetch(
+          `/api/mandi-rates?mandi=${encodeURIComponent(selectedMandiId)}&locale=${locale}`
+        );
         if (res.ok && active) {
           const json = (await res.json()) as MandiRatesResponse;
           setRatesData(json);
@@ -56,7 +60,7 @@ export default function FarmerHomePage() {
     return () => {
       active = false;
     };
-  }, [locale]);
+  }, [locale, selectedMandiId]);
 
   useEffect(() => {
     let active = true;
@@ -73,39 +77,11 @@ export default function FarmerHomePage() {
     };
   }, [ratesData.mandi.lat, ratesData.mandi.lng]);
 
-  const intentPills = [
-    { href: "/voice", dot: "bg-[#245C43]", label: t.home.intentNewSale },
-    { href: "/history", dot: "bg-[#6B4E9B]", label: t.home.intentHistory },
-    { href: "/receipt", dot: "bg-[#1F5F8B]", label: t.home.intentReceipt },
-    { href: "/review?preset=soybean-partial", dot: "bg-[#B7791F]", label: t.home.intentPending },
-  ];
-
-  const promptCards = [
-    {
-      href: "/review?preset=wheat-shortfall",
-      badge: t.home.cardSaleBadge,
-      badgeStyle: "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]",
-      quote: t.home.cardSaleQuote,
-    },
-    {
-      href: "/review?preset=wheat-shortfall",
-      badge: t.home.cardShortfallBadge,
-      badgeStyle: "bg-[var(--mn-warm-accent-soft)] text-[#6E470C]",
-      quote: t.home.cardShortfallQuote,
-    },
-    {
-      href: "/receipt",
-      badge: t.home.cardReceiptBadge,
-      badgeStyle: "bg-[#E3EEF6] text-[#1F5F8B]",
-      quote: t.home.cardReceiptQuote,
-    },
-  ];
-
   return (
     <MobileShell>
       <div className="space-y-9">
-        {/* Voice-First Hero with Subtle Neumorphic Lottie Orb */}
-        <section className="flex flex-col items-center pt-3 text-center">
+        {/* Voice-First Hero with Welcome Mascot */}
+        <section className="flex flex-col items-center pt-2 text-center">
           <p className="text-xs font-medium text-[var(--mn-muted-text)]">
             {t.home.greeting}
           </p>
@@ -113,34 +89,21 @@ export default function FarmerHomePage() {
           <Link
             href="/voice?autostart=1"
             aria-label={t.home.startVoiceCta}
-            className="mn-neu-orb mt-5 flex h-40 w-40 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
+            className="mn-neu-orb mt-4 flex h-40 w-40 items-center justify-center rounded-full border border-white/90 transition-transform active:scale-95"
           >
-            <LottiePlayer src="/lotties/voice-idle.json" className="h-32 w-32" />
+            <LottiePlayer src="/lotties/mascot-welcome.json" className="h-36 w-36" />
           </Link>
 
-          <h1 className="mt-6 text-2xl font-bold text-[var(--mn-dark-text)]">
+          <h1 className="mt-5 text-2xl font-bold text-[var(--mn-dark-text)]">
             {t.home.justSpeakTitle}
           </h1>
-          <p className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--mn-muted-text)]">
+          <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[var(--mn-muted-text)]">
             {t.home.justSpeakSub}
           </p>
 
-          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            {intentPills.map((pill) => (
-              <Link
-                key={pill.label}
-                href={pill.href}
-                className="mn-neu-pill inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--mn-border)]/70 px-4 py-1.5 text-xs font-semibold text-[var(--mn-dark-text)] transition-colors hover:bg-[var(--mn-soft-green)]/40"
-              >
-                <span className={`h-2 w-2 rounded-full ${pill.dot}`} />
-                <span>{pill.label}</span>
-              </Link>
-            ))}
-          </div>
-
           <Link
             href="/voice?autostart=1"
-            className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
+            className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--mn-primary)] px-5 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[var(--mn-primary-hover)]"
           >
             <Mic className="h-5 w-5" />
             <span>{t.home.startVoiceCta}</span>
@@ -165,79 +128,31 @@ export default function FarmerHomePage() {
           )}
         </section>
 
-        {/* Horizontal "Try Saying" Prompt Cards */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[var(--mn-dark-text)]">
-              {t.home.trySayingTitle}
-            </h2>
-            <span className="text-xs font-medium text-[var(--mn-muted-text)]">
-              {t.home.swipeHint}
+        {/* 2 Big Low-Literacy Friendly Action Tiles */}
+        <section className="grid grid-cols-2 gap-3">
+          <Link
+            href="/receipt"
+            className="mn-neu-card flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--mn-border)]/70 p-4 text-center transition-transform active:scale-95"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E3EEF6] text-[#1F5F8B]">
+              <Camera className="h-6 w-6" />
             </span>
-          </div>
+            <span className="text-sm font-bold text-[var(--mn-dark-text)]">
+              {t.home.intentReceipt}
+            </span>
+          </Link>
 
-          <div
-            ref={carouselRef}
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-            onScroll={() => {
-              const el = carouselRef.current;
-              if (!el) return;
-              const idx = Math.round(el.scrollLeft / 244);
-              setActiveCard(Math.min(promptCards.length - 1, Math.max(0, idx)));
-            }}
-            className="no-scrollbar flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-1"
+          <Link
+            href="/history"
+            className="mn-neu-card flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--mn-border)]/70 p-4 text-center transition-transform active:scale-95"
           >
-            {promptCards.map((card, i) => (
-              <Link
-                key={i}
-                href={card.href}
-                className="mn-neu-card flex min-w-[230px] max-w-[230px] snap-start flex-col justify-between gap-3.5 rounded-2xl border border-[var(--mn-border)]/70 p-4 transition-transform active:scale-[0.98]"
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${card.badgeStyle}`}
-                  >
-                    {card.badge}
-                  </span>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
-                    <Mic className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <p className="text-xs font-semibold leading-relaxed text-[var(--mn-dark-text)]">
-                  {card.quote}
-                </p>
-              </Link>
-            ))}
-          </div>
-
-          {/* Dotted Carousel Ticker */}
-          <div
-            className="flex items-center justify-center gap-1.5 pt-1"
-            role="tablist"
-            aria-label="Prompt card slides"
-          >
-            {promptCards.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                aria-selected={activeCard === i}
-                aria-label={`Slide ${i + 1}`}
-                onClick={() => {
-                  carouselRef.current?.scrollTo({
-                    left: i * 244,
-                    behavior: "smooth",
-                  });
-                  setActiveCard(i);
-                }}
-                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
-                  activeCard === i
-                    ? "w-5 bg-[var(--mn-primary)]"
-                    : "w-2 bg-[var(--mn-border)] hover:bg-[var(--mn-muted-text)]/50"
-                }`}
-              />
-            ))}
-          </div>
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--mn-soft-green)] text-[var(--mn-primary)]">
+              <History className="h-6 w-6" />
+            </span>
+            <span className="text-sm font-bold text-[var(--mn-dark-text)]">
+              {t.home.intentHistory}
+            </span>
+          </Link>
         </section>
 
           {/* Prominent Pastel Mandi Rates Highlight */}

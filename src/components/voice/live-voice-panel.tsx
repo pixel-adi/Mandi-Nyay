@@ -71,6 +71,7 @@ export function LiveVoicePanel() {
     mandiRateContext,
     unitConversion,
     apmcAlerts,
+    sanityWarnings,
     shouldPromptReceiptPhoto,
     weightCutPct,
     autoSaveRequested,
@@ -653,11 +654,11 @@ export function LiveVoicePanel() {
           {/* Live 5-Pill Slot Strip */}
           <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {[
-              { key: "crop", label: draft.cropName?.value?.split("(")[0].trim() || (locale === "hi" ? "फसल" : "Crop"), filled: Boolean(draft.cropName?.value) },
-              { key: "weight", label: draft.grossWeight?.value ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "q"}` : (locale === "hi" ? "वजन" : "Weight"), filled: Boolean(draft.grossWeight?.value) },
-              { key: "rate", label: draft.ratePerUnit?.value ? `₹${draft.ratePerUnit.value}` : (locale === "hi" ? "भाव" : "Rate"), filled: Boolean(draft.ratePerUnit?.value) },
-              { key: "cuts", label: draft.deductions.length > 0 ? `${draft.deductions.length} ${locale === "hi" ? "कटौती" : "Cuts"}` : (locale === "hi" ? "कटौती" : "Cuts"), filled: draft.deductions.length > 0 },
-              { key: "paid", label: firstPayment?.amount ? formatINRCompact(firstPayment.amount) : (locale === "hi" ? "मिले" : "Paid"), filled: Boolean(firstPayment?.amount) },
+              { key: "crop", emoji: "🌾", label: draft.cropName?.value?.split("(")[0].trim() || (locale === "hi" ? "फसल" : "Crop"), filled: Boolean(draft.cropName?.value) },
+              { key: "weight", emoji: "⚖️", label: draft.grossWeight?.value ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "q"}` : (locale === "hi" ? "वजन" : "Weight"), filled: Boolean(draft.grossWeight?.value) },
+              { key: "rate", emoji: "💰", label: draft.ratePerUnit?.value ? `₹${draft.ratePerUnit.value}` : (locale === "hi" ? "भाव" : "Rate"), filled: Boolean(draft.ratePerUnit?.value) },
+              { key: "cuts", emoji: "✂️", label: draft.deductions.length > 0 ? `${draft.deductions.length} ${locale === "hi" ? "कटौती" : "Cuts"}` : (locale === "hi" ? "कटौती" : "Cuts"), filled: draft.deductions.length > 0 },
+              { key: "paid", emoji: "💵", label: firstPayment?.amount ? formatINRCompact(firstPayment.amount) : (locale === "hi" ? "मिले" : "Paid"), filled: Boolean(firstPayment?.amount) },
             ].map((slot) => (
               <span
                 key={slot.key}
@@ -668,7 +669,7 @@ export function LiveVoicePanel() {
                     : "border border-dashed border-[var(--mn-warm-accent)]/60 bg-[var(--mn-surface)] text-[var(--mn-muted-text)]"
                 )}
               >
-                {slot.filled ? "✓ " : ""}
+                {slot.emoji} {slot.filled ? "✓ " : ""}
                 {slot.label}
               </span>
             ))}
@@ -804,6 +805,26 @@ export function LiveVoicePanel() {
                     ({unitConversion.kgEquivalent} kg)
                   </span>
                 </p>
+              </div>
+            )}
+
+            {/* Zero-Hallucination Sanity & Plausibility Suggestions */}
+            {sanityWarnings.length > 0 && (
+              <div className="mn-fade-up mr-4 rounded-3xl border-2 border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] p-4 text-xs space-y-2">
+                {sanityWarnings.map((w) => (
+                  <div key={w.code} className="space-y-2">
+                    <p className="font-bold text-[#6E470C]">{w.message}</p>
+                    {w.fixLabel && w.fixTranscript && (
+                      <button
+                        type="button"
+                        onClick={() => simulateUserTranscript(w.fixTranscript!)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--mn-primary)] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        ✓ {w.fixLabel}
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
 

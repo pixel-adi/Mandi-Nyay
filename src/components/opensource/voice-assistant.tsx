@@ -31,12 +31,12 @@ interface VoiceAssistantProps {
 }
 
 const STATE_LOTTIE: Record<VoiceSessionState, string> = {
-  disconnected: "/lotties/voice-idle.json",
-  connecting: "/lotties/voice-connecting.json",
-  listening: "/lotties/voice-listening.json",
-  speaking: "/lotties/voice-speaking.json",
-  muted: "/lotties/voice-muted.json",
-  error: "/lotties/voice-reconnecting.json",
+  disconnected: "/lotties/mascot-welcome.json",
+  connecting: "/lotties/mascot-thinking.json",
+  listening: "/lotties/mascot-listening.json",
+  speaking: "/lotties/mascot-speaking.json",
+  muted: "/lotties/mascot-welcome.json",
+  error: "/lotties/mascot-retry.json",
 };
 
 export function VoiceAssistant({
