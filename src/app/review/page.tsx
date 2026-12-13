@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { speakWithSarvamFallback, stopTtsPlayback } from "@/lib/i18n/tts-client";
 import type { DeductionInput, PaymentInput, WeightUnit } from "@/finance/types";
 
 const CROP_CHIPS = [
@@ -318,28 +318,41 @@ function ReviewTransactionForm({
   };
 
   const handleListenSummary = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (speaking) {
-      window.speechSynthesis.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
     const w = grossWeight || netWeight || "0";
     const r = ratePerUnit || "0";
     const p = payments[0]?.amount || "0";
-    const text =
-      locale === "hi"
-        ? `${cropName || "फसल"}, वजन ${w} ${weightUnit}, भाव ${r} रुपये, मिले ${p} रुपये।`
-        : locale === "mr"
-          ? `${cropName || "पीक"}, वजन ${w} ${weightUnit}, दर ${r} रुपये, मिळाले ${p} रुपये.`
-          : `${cropName || "Crop"}, weight ${w} ${weightUnit}, rate ${r} rupees, received ${p} rupees.`;
-    const utt = new SpeechSynthesisUtterance(text);
-    utt.lang = SPEECH_LANG_MAP[locale];
-    utt.onend = () => setSpeaking(false);
-    utt.onerror = () => setSpeaking(false);
-    window.speechSynthesis.cancel();
-    setSpeaking(true);
-    window.speechSynthesis.speak(utt);
+    const cleanCrop = (cropName || "").split("(")[0].trim();
+    const unitWord =
+      locale === "hi" || locale === "mr"
+        ? weightUnit === "quintal"
+          ? "क्विंटल"
+          : weightUnit === "kg"
+            ? "किलो"
+            : "टन"
+        : weightUnit;
+
+    const templates: Record<string, string> = {
+      hi: `${cleanCrop || "फसल"}, वजन ${w} ${unitWord}, भाव ${r} रुपये, मिले ${p} रुपये।`,
+      mr: `${cleanCrop || "पीक"}, वजन ${w} ${unitWord}, दर ${r} रुपये, मिळाले ${p} रुपये.`,
+      kn: `${cleanCrop || "ಬೆಳೆ"}, ತೂಕ ${w} ${unitWord}, ದರ ${r} ರೂಪಾಯಿ, ಸಿಕ್ಕ ಹಣ ${p} ರೂಪಾಯಿ.`,
+      ta: `${cleanCrop || "பயிர்"}, எடை ${w} ${unitWord}, விலை ${r} ரூபாய், பெற்றது ${p} ரூபாய்.`,
+      ml: `${cleanCrop || "വിള"}, തൂക്കം ${w} ${unitWord}, വില ${r} രൂപ, ലഭിച്ചത് ${p} രൂപ.`,
+      bn: `${cleanCrop || "ফসল"}, ওজন ${w} ${unitWord}, দর ${r} টাকা, পেয়েছেন ${p} টাকা।`,
+      en: `${cleanCrop || "Crop"}, weight ${w} ${unitWord}, rate ${r} rupees, received ${p} rupees.`,
+    };
+    const text = templates[locale] ?? templates.en;
+
+    void speakWithSarvamFallback({
+      text,
+      locale,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   };
 
   const conversionHint =

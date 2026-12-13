@@ -43,4 +43,22 @@ describe("Off-script Voice Event Extractor", () => {
       toUnit: "quintal",
     });
   });
+
+  it("extracts Marathi rates, Unicode digits, and bare-number rate replies", () => {
+    const marathi = extractEventsFromTranscript("२५ क्विंटल गहू २४०० दराने विकले, ५३००० मिळाले");
+    const rate1 = marathi.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "ratePerUnit");
+    const pay1 = marathi.find((e) => e.type === "SALE_PAYMENT_ADDED");
+    expect(rate1 && "value" in rate1 ? rate1.value : "").toBe("2400");
+    expect(pay1 && "payment" in pay1 ? pay1.payment.amount : "").toBe("53000");
+
+    const bare = extractEventsFromTranscript("2400", {
+      id: "d1",
+      grossWeight: { value: "25", confirmed: false, source: "voice" },
+      deductions: [],
+      payments: [],
+      updatedAt: "",
+    });
+    const rate2 = bare.find((e) => e.type === "SALE_FIELD_UPDATED" && e.field === "ratePerUnit");
+    expect(rate2 && "value" in rate2 ? rate2.value : "").toBe("2400");
+  });
 });

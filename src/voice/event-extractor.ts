@@ -74,11 +74,31 @@ const HINDI_NUMBER_WORDS: Record<string, number> = {
   nabbe: 90,
 };
 
+const UNICODE_DIGIT_OFFSETS = [
+  0x0966, // Devanagari ०-९
+  0x0ce6, // Kannada ೦-೯
+  0x0be6, // Tamil ௦-௯
+  0x0d66, // Malayalam ൦-൯
+  0x09e6, // Bengali ০-৯
+];
+
+function normalizeUnicodeDigits(input: string): string {
+  return input.replace(/[\u0966-\u096F\u0CE6-\u0CEF\u0BE6-\u0BEF\u0D66-\u0D6F\u09E6-\u09EF]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    for (const base of UNICODE_DIGIT_OFFSETS) {
+      if (code >= base && code <= base + 9) {
+        return String(code - base);
+      }
+    }
+    return ch;
+  });
+}
+
 /**
- * Normalizes Indian shorthand ("50k", "1.5 lakh") and common spoken number words.
+ * Normalizes Indian shorthand ("50k", "1.5 lakh"), Unicode digits, and spoken number words.
  */
 export function normalizeIndianNumbers(raw: string): string {
-  let text = raw
+  let text = normalizeUnicodeDigits(raw)
     .replace(/(\d+(?:\.\d+)?)\s*(?:lakh|lac|लाख)\b/gi, (_, n) =>
       String(Math.round(Number(n) * 100000))
     )
@@ -230,15 +250,17 @@ export function extractEventsFromTranscript(
     );
   }
 
-  // 3. Rate detection (supports "2400/q", "at 2400", "2400 ka bhav", "2400 mein becha", "rate 2400")
+  // 3. Rate detection (supports English, Hindi, and Marathi phrasing)
   const rateMatch =
     transcript.match(
-      /(?:₹|rs\.?|rupees?|rate|at|@|भाव)\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:per|\/|के भाव|दराने|प्रती|ka bhav|mein|me)?\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(?:₹|rs\.?|rupees?|rate(?:\s+(?:is|was|of))?|sold\s+(?:at|for)|at|@|भाव|दर|दराने|दरात)\s*[:\-]?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|प्रती|प्रति|ka bhav|mein|me|ला)?\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     ) ??
     transcript.match(
-      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:per|\/|के भाव|दराने|प्रती|ka bhav|mein becha|me becha)\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
+      /(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:per|\/|के भाव|दराने|दरात|चा भाव|प्रती|प्रति|ka bhav|mein becha|me becha|ला विकले|मध्ये विकले)\s*(quintal|qtl|q|tonne|ton|kg|क्विंटल|किलो|टन)?/i
     );
+  let matchedRate = false;
   if (rateMatch && Number(cleanNumber(rateMatch[1])) >= 20) {
+    matchedRate = true;
     const rateVal = cleanNumber(rateMatch[1]);
     events.push({
       type: "SALE_FIELD_UPDATED",
@@ -344,7 +366,7 @@ export function extractEventsFromTranscript(
 
   // 6. Payment received detection
   const receivedMatch = transcript.match(
-    /(?:received|got|paid|gave\s*me|mila|mile|मिले|मिळाले)\s*(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)|(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:received|mila|mile|मिले|मिळाले)/i
+    /(?:received|got|paid|gave\s*me|mila|mile|मिले|मिळाले|दिले)\s*(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)|(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupees|रुपये)?\s*(?:received|mila|mile|मिले|मिळाले|दिले)/i
   );
   const receivedAmt = receivedMatch?.[1] ?? receivedMatch?.[2];
   if (receivedAmt) {
@@ -359,6 +381,58 @@ export function extractEventsFromTranscript(
       replace: isCorrection,
       timestamp: now,
     });
+  }
+
+  // 7. Contextual bare-number fallback (e.g. user answers "2400" when asked for rate)
+  const hasNumericUpdate =
+    Boolean(weightMatch) ||
+    matchedRate ||
+    Boolean(qtyDedMatch) ||
+    Boolean(pctDedMatch) ||
+    Boolean(receivedAmt);
+  if (!hasNumericUpdate) {
+    const bareMatch = transcript.match(/(?:₹|rs\.?)?\s*(\d+(?:,\d+)*(?:\.\d+)?)/i);
+    if (bareMatch) {
+      const valStr = cleanNumber(bareMatch[1]);
+      const valNum = Number(valStr);
+      if (Number.isFinite(valNum) && valNum > 0) {
+        if (
+          !existingDraft?.ratePerUnit?.value &&
+          (Boolean(existingDraft?.grossWeight?.value) || (valNum >= 200 && valNum <= 25000))
+        ) {
+          events.push({
+            type: "SALE_FIELD_UPDATED",
+            field: "ratePerUnit",
+            value: valStr,
+            source: "voice",
+            timestamp: now,
+          });
+        } else if (!existingDraft?.grossWeight?.value && valNum < 500) {
+          events.push({
+            type: "SALE_FIELD_UPDATED",
+            field: "grossWeight",
+            value: valStr,
+            source: "voice",
+            timestamp: now,
+          });
+        } else if (
+          existingDraft?.grossWeight?.value &&
+          existingDraft?.ratePerUnit?.value &&
+          existingDraft.payments.length === 0
+        ) {
+          events.push({
+            type: "SALE_PAYMENT_ADDED",
+            payment: {
+              id: `pay_${Date.now()}`,
+              amount: valStr,
+              mode: "cash",
+              confirmed: false,
+            },
+            timestamp: now,
+          });
+        }
+      }
+    }
   }
 
   return events.filter((ev) => TransactionEventSchema.safeParse(ev).success);

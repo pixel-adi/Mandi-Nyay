@@ -24,7 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { speakWithSarvamFallback, stopTtsPlayback } from "@/lib/i18n/tts-client";
 import { getRatesCopy } from "@/lib/rates/rates-i18n";
 import {
   getDefaultMandiForLocale,
@@ -54,9 +54,7 @@ export default function ReconcileResultsPage() {
 
   useEffect(() => {
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, []);
 
@@ -94,30 +92,30 @@ export default function ReconcileResultsPage() {
     reconciliation.outcome === "MISSING_INFORMATION";
 
   const handleSpeak = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
     if (speaking) {
-      window.speechSynthesis.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
 
     const diffNum = Math.abs(Number(reconciliation.difference));
-    const speechText =
-      locale === "hi"
-        ? `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. अंतर ${diffNum} रुपये.`
-        : locale === "mr"
-          ? `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. फरक ${diffNum} रुपये.`
-          : `${outcomeMeta.title}. Expected payment is ${reconciliation.expectedPayment} rupees. Total received is ${reconciliation.totalReceived} rupees. Difference is ${diffNum} rupees.`;
+    const templates: Record<string, string> = {
+      hi: `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. अंतर ${diffNum} रुपये.`,
+      mr: `${outcomeMeta.title}. ${t.reconcile.expectedPayment} ${reconciliation.expectedPayment} रुपये. ${t.reconcile.totalReceived} ${reconciliation.totalReceived} रुपये. फरक ${diffNum} रुपये.`,
+      kn: `${outcomeMeta.title}. ಒಟ್ಟು ಬರಬೇಕಾದ ಹಣ ${reconciliation.expectedPayment} ರೂಪಾಯಿ. ಸಿಕ್ಕ ಹಣ ${reconciliation.totalReceived} ರೂಪಾಯಿ. ವ್ಯತ್ಯಾಸ ${diffNum} ರೂಪಾಯಿ.`,
+      ta: `${outcomeMeta.title}. வர வேண்டியது ${reconciliation.expectedPayment} ரூபாய். பெற்றது ${reconciliation.totalReceived} ரூபாய். வித்தியாசம் ${diffNum} ரூபாய்.`,
+      ml: `${outcomeMeta.title}. കിട്ടേണ്ടത് ${reconciliation.expectedPayment} രൂപ. ലഭിച്ചത് ${reconciliation.totalReceived} രൂപ. വ്യത്യാസം ${diffNum} രൂപ.`,
+      bn: `${outcomeMeta.title}. প্রাপ্য ${reconciliation.expectedPayment} টাকা. পেয়েছেন ${reconciliation.totalReceived} টাকা. পার্থক্য ${diffNum} টাকা.`,
+      en: `${outcomeMeta.title}. Expected payment is ${reconciliation.expectedPayment} rupees. Total received is ${reconciliation.totalReceived} rupees. Difference is ${diffNum} rupees.`,
+    };
+    const speechText = templates[locale] ?? templates.en;
 
-    const utterance = new SpeechSynthesisUtterance(speechText);
-    utterance.lang = SPEECH_LANG_MAP[locale];
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-
-    window.speechSynthesis.cancel();
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    void speakWithSarvamFallback({
+      text: speechText,
+      locale,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   };
 
   const handleSaveLocal = () => {

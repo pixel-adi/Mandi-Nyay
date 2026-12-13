@@ -263,6 +263,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           .then(
             (data: {
               events?: TransactionEvent[];
+              nextDraft?: typeof draftRef.current;
               liveBreakdown?: ReconciliationBreakdown | null;
               mandiRateContext?: VoiceMandiRateContext | null;
               unitConversion?: VoiceUnitConversionResult | null;
@@ -273,6 +274,9 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               detectedIntent?: string;
               detectedLocale?: Locale;
             }) => {
+              if (data.nextDraft) {
+                draftRef.current = data.nextDraft;
+              }
               if (data.events && data.events.length > 0) {
                 dispatchEvents(data.events);
               }
