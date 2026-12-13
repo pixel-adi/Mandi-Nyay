@@ -8,6 +8,7 @@ import { type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
 import { loadLocalSales } from "@/db/local-history";
 import { formatINRCompact } from "@/lib/finance/format-inr";
+import { runLocalVoiceOrchestration } from "./local-orchestrator";
 import type { reconcileSale } from "@/finance/engine";
 import type { ApmcAlert } from "@/finance/types";
 import type {
@@ -250,6 +251,119 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       ]);
 
       if (role === "user") {
+        const applyOrchestrationResult = (data: {
+          events?: TransactionEvent[];
+          nextDraft?: typeof draftRef.current;
+          liveBreakdown?: ReconciliationBreakdown | null;
+          mandiRateContext?: VoiceMandiRateContext | null;
+          unitConversion?: VoiceUnitConversionResult | null;
+          apmcAlerts?: ApmcAlert[];
+          shouldPromptReceiptPhoto?: boolean;
+          weightCutPct?: number;
+          assistantReply?: string;
+          detectedIntent?: string;
+          detectedLocale?: Locale;
+        }) => {
+          if (data.nextDraft) {
+            draftRef.current = data.nextDraft;
+          }
+          if (data.events && data.events.length > 0) {
+            dispatchEvents(data.events);
+          }
+          if (data.liveBreakdown !== undefined) {
+            setLiveBreakdown(data.liveBreakdown);
+          }
+          if (data.mandiRateContext !== undefined) {
+            setMandiRateContext(data.mandiRateContext);
+          }
+          if (data.unitConversion !== undefined) {
+            setUnitConversion(data.unitConversion);
+          }
+          if (Array.isArray(data.apmcAlerts)) {
+            setApmcAlerts(data.apmcAlerts);
+          }
+          if (typeof data.shouldPromptReceiptPhoto === "boolean") {
+            setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
+          }
+          if (typeof data.weightCutPct === "number") {
+            setWeightCutPct(data.weightCutPct);
+          }
+          if (data.detectedIntent === "save" && data.liveBreakdown) {
+            setAutoSaveRequested(true);
+          }
+          if (data.detectedIntent === "show_buyer") {
+            setShowBuyerRequested(true);
+          }
+          if (data.detectedIntent === "open_history") {
+            setNavigateTarget("/history");
+          }
+          if (data.detectedIntent === "open_rates") {
+            setNavigateTarget("/rates");
+          }
+          if (data.detectedIntent === "reset") {
+            clearTranscripts();
+            return;
+          }
+          if (data.detectedIntent === "query_pending") {
+            const sales = loadLocalSales();
+            let pendingSum = 0;
+            let caughtSum = 0;
+            let pendingCount = 0;
+            for (const s of sales) {
+              const diff = Number(s.breakdown.difference || 0);
+              if (diff > 1 && s.breakdown.outcome !== "MATCHED") {
+                pendingCount += 1;
+                pendingSum += diff;
+              }
+              if (s.breakdown.outcome === "UNEXPLAINED_SHORTFALL") {
+                caughtSum += diff;
+              }
+            }
+            const activeLoc = data.detectedLocale ?? locale;
+            const ledgerReply =
+              activeLoc === "hi"
+                ? `आपके खाते में ${pendingCount} पर्चियों के ${formatINRCompact(pendingSum)} बाकी हैं और कुल ${formatINRCompact(caughtSum)} के अंतर पकड़े गए हैं।`
+                : `You have ${pendingCount} pending receipts totaling ${formatINRCompact(pendingSum)}, with ${formatINRCompact(caughtSum)} in shortfalls caught.`;
+            setTranscripts((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}-ledger`,
+                role: "assistant",
+                content: ledgerReply,
+                timestamp: new Date().toISOString(),
+              },
+            ]);
+            speakText(ledgerReply, activeLoc);
+            return;
+          }
+
+          if (data.assistantReply && !isLiveSarvamRef.current) {
+            const activeLoc = data.detectedLocale ?? locale;
+            setLatestAssistantReply(data.assistantReply);
+            setTranscripts((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}-ai-${Math.random().toString(36).slice(2, 6)}`,
+                role: "assistant",
+                content: data.assistantReply!,
+                timestamp: new Date().toISOString(),
+              },
+            ]);
+            speakText(data.assistantReply, activeLoc);
+          }
+        };
+
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          applyOrchestrationResult(
+            runLocalVoiceOrchestration({
+              transcript: content,
+              locale,
+              draft: draftRef.current,
+            })
+          );
+          return;
+        }
+
         fetch("/api/voice/orchestrate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -259,113 +373,20 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
             draft: draftRef.current,
           }),
         })
-          .then((res) => res.json())
-          .then(
-            (data: {
-              events?: TransactionEvent[];
-              nextDraft?: typeof draftRef.current;
-              liveBreakdown?: ReconciliationBreakdown | null;
-              mandiRateContext?: VoiceMandiRateContext | null;
-              unitConversion?: VoiceUnitConversionResult | null;
-              apmcAlerts?: ApmcAlert[];
-              shouldPromptReceiptPhoto?: boolean;
-              weightCutPct?: number;
-              assistantReply?: string;
-              detectedIntent?: string;
-              detectedLocale?: Locale;
-            }) => {
-              if (data.nextDraft) {
-                draftRef.current = data.nextDraft;
-              }
-              if (data.events && data.events.length > 0) {
-                dispatchEvents(data.events);
-              }
-              if (data.liveBreakdown !== undefined) {
-                setLiveBreakdown(data.liveBreakdown);
-              }
-              if (data.mandiRateContext !== undefined) {
-                setMandiRateContext(data.mandiRateContext);
-              }
-              if (data.unitConversion !== undefined) {
-                setUnitConversion(data.unitConversion);
-              }
-              if (Array.isArray(data.apmcAlerts)) {
-                setApmcAlerts(data.apmcAlerts);
-              }
-              if (typeof data.shouldPromptReceiptPhoto === "boolean") {
-                setShouldPromptReceiptPhoto(data.shouldPromptReceiptPhoto);
-              }
-              if (typeof data.weightCutPct === "number") {
-                setWeightCutPct(data.weightCutPct);
-              }
-              if (data.detectedIntent === "save" && data.liveBreakdown) {
-                setAutoSaveRequested(true);
-              }
-              if (data.detectedIntent === "show_buyer") {
-                setShowBuyerRequested(true);
-              }
-              if (data.detectedIntent === "open_history") {
-                setNavigateTarget("/history");
-              }
-              if (data.detectedIntent === "open_rates") {
-                setNavigateTarget("/rates");
-              }
-              if (data.detectedIntent === "reset") {
-                clearTranscripts();
-                return;
-              }
-              if (data.detectedIntent === "query_pending") {
-                const sales = loadLocalSales();
-                let pendingSum = 0;
-                let caughtSum = 0;
-                let pendingCount = 0;
-                for (const s of sales) {
-                  const diff = Number(s.breakdown.difference || 0);
-                  if (diff > 1 && s.breakdown.outcome !== "MATCHED") {
-                    pendingCount += 1;
-                    pendingSum += diff;
-                  }
-                  if (s.breakdown.outcome === "UNEXPLAINED_SHORTFALL") {
-                    caughtSum += diff;
-                  }
-                }
-                const activeLoc = data.detectedLocale ?? locale;
-                const ledgerReply =
-                  activeLoc === "hi"
-                    ? `आपके खाते में ${pendingCount} पर्चियों के ${formatINRCompact(pendingSum)} बाकी हैं और कुल ${formatINRCompact(caughtSum)} के अंतर पकड़े गए हैं।`
-                    : `You have ${pendingCount} pending receipts totaling ${formatINRCompact(pendingSum)}, with ${formatINRCompact(caughtSum)} in shortfalls caught.`;
-                setTranscripts((prev) => [
-                  ...prev,
-                  {
-                    id: `${Date.now()}-ledger`,
-                    role: "assistant",
-                    content: ledgerReply,
-                    timestamp: new Date().toISOString(),
-                  },
-                ]);
-                speakText(ledgerReply, activeLoc);
-                return;
-              }
-
-              // Avoid duplicate assistant replies when Sarvam Samvaad is streaming live
-              if (data.assistantReply && !isLiveSarvamRef.current) {
-                const activeLoc = data.detectedLocale ?? locale;
-                setLatestAssistantReply(data.assistantReply);
-                setTranscripts((prev) => [
-                  ...prev,
-                  {
-                    id: `${Date.now()}-ai-${Math.random().toString(36).slice(2, 6)}`,
-                    role: "assistant",
-                    content: data.assistantReply!,
-                    timestamp: new Date().toISOString(),
-                  },
-                ]);
-                speakText(data.assistantReply, activeLoc);
-              }
-            }
-          )
+          .then((res) => {
+            if (!res.ok) throw new Error("Orchestrate API error");
+            return res.json();
+          })
+          .then(applyOrchestrationResult)
           .catch(() => {
-            // Non-blocking: transcript remains visible even if orchestration fails
+            // Seamless zero-lag offline fallback
+            applyOrchestrationResult(
+              runLocalVoiceOrchestration({
+                transcript: content,
+                locale,
+                draft: draftRef.current,
+              })
+            );
           });
       }
     },

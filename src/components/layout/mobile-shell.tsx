@@ -18,6 +18,7 @@ import { useLocale } from "@/lib/i18n/locale-provider";
 import { LANGUAGE_LIST } from "@/lib/i18n/dictionaries";
 import { LottiePlayer } from "@/components/ui/lottie-player";
 import { MicIndicator } from "./mic-indicator";
+import { OfflineBanner } from "./offline-banner";
 import { QuickCalculatorSheet } from "./quick-calculator-sheet";
 import { cn } from "@/lib/cn";
 
@@ -169,6 +170,8 @@ export function MobileShell({
           )}
         </div>
       </header>
+
+      <OfflineBanner />
 
       {/* Main Content */}
       <main className={cn("flex-1", !hideNav && "pb-6")}>

@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { speakWithSarvamFallback, stopTtsPlayback } from "@/lib/i18n/tts-client";
+import { reconcileSale } from "@/finance/engine";
 import type { DeductionInput, PaymentInput, WeightUnit } from "@/finance/types";
 
 const CROP_CHIPS = [
@@ -218,31 +219,32 @@ function ReviewTransactionForm({
     }
 
     setSubmitting(true);
-    try {
-      const cleanDeductions = deductions.filter(
-        (d) => d.amountOrQty.trim() !== "" && Number(d.amountOrQty) > 0
-      );
-      const cleanPayments = payments.filter(
-        (p) => p.amount.trim() !== "" && Number(p.amount) >= 0
-      );
+    const cleanDeductions = deductions.filter(
+      (d) => d.amountOrQty.trim() !== "" && Number(d.amountOrQty) > 0
+    );
+    const cleanPayments = payments.filter(
+      (p) => p.amount.trim() !== "" && Number(p.amount) >= 0
+    );
+    const reconcileInput = {
+      items: [
+        {
+          cropName: cropName.trim(),
+          grossWeight: grossWeight.trim() || undefined,
+          netWeight: netWeight.trim() || undefined,
+          weightUnit,
+          ratePerUnit: ratePerUnit.trim(),
+          rateUnit,
+        },
+      ],
+      deductions: cleanDeductions,
+      payments: cleanPayments,
+    };
 
+    try {
       const res = await fetch("/api/reconcile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: [
-            {
-              cropName: cropName.trim(),
-              grossWeight: grossWeight.trim() || undefined,
-              netWeight: netWeight.trim() || undefined,
-              weightUnit,
-              ratePerUnit: ratePerUnit.trim(),
-              rateUnit,
-            },
-          ],
-          deductions: cleanDeductions,
-          payments: cleanPayments,
-        }),
+        body: JSON.stringify(reconcileInput),
       });
 
       const data = await res.json();
@@ -311,7 +313,10 @@ function ReviewTransactionForm({
       setReconciliation(data.breakdown);
       router.push("/reconcile");
     } catch {
-      setError("Network error while calculating hisaab.");
+      // Seamless offline local calculation fallback
+      const localBreakdown = reconcileSale(reconcileInput);
+      setReconciliation(localBreakdown);
+      router.push("/reconcile");
     } finally {
       setSubmitting(false);
     }

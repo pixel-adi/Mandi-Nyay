@@ -142,4 +142,21 @@ test.describe("Mandi Nyay Mobile Smoke Tests", () => {
     await assertNoHorizontalOverflow(page);
     await expect(page.getByText("Access Mode")).toBeVisible();
   });
+
+  test("Offline Mode (Airplane Mode) -> /voice calculates exact hisaab locally", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/voice");
+    await context.setOffline(true);
+
+    const input = page.getByPlaceholder(/Type or use keyboard mic|यहाँ बोलकर|येथे टाइप/i);
+    await expect(input).toBeVisible();
+    await input.fill("25 quintal wheat at 2400, 100 kg kadta, 2000 transport, received 53000");
+    await page.getByRole("button", { name: "Send message" }).click();
+
+    await expect(page.getByText("₹55,600").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("₹2,600").first()).toBeVisible({ timeout: 5000 });
+    await context.setOffline(false);
+  });
 });

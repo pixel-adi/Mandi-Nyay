@@ -11,6 +11,7 @@ import {
   MessageSquarePlus,
   Calculator,
   Camera,
+  Send,
   TrendingUp,
   Volume2,
   MessageSquare,
@@ -42,6 +43,11 @@ export function LiveVoicePanel() {
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
   const [receiptMergedNote, setReceiptMergedNote] = useState<string | null>(null);
   const [receiptConflicts, setReceiptConflicts] = useState<ReceiptFieldComparison[]>([]);
+  const [showParchiQuickFix, setShowParchiQuickFix] = useState(false);
+  const [quickWeight, setQuickWeight] = useState("");
+  const [quickRate, setQuickRate] = useState("");
+  const [quickPaid, setQuickPaid] = useState("");
+  const [manualInput, setManualInput] = useState("");
   const [showChatsSheet, setShowChatsSheet] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -203,6 +209,14 @@ export function LiveVoicePanel() {
       if (res.ok && data.extraction?.fields) {
         const now = new Date().toISOString();
         const fields = data.extraction.fields;
+        const fieldCount = Object.values(fields).filter(Boolean).length;
+        const lowConf = (data.extraction.confidence ?? 0.9) < 0.6 || fieldCount < 2;
+        if (lowConf) {
+          setQuickWeight(fields.grossWeight ?? draft.grossWeight?.value ?? "");
+          setQuickRate(fields.ratePerUnit ?? draft.ratePerUnit?.value ?? "");
+          setQuickPaid(fields.totalPaid ?? draft.payments[0]?.amount ?? "");
+          setShowParchiQuickFix(true);
+        }
         const comparisons = compareReceiptWithDraft(
           draft,
           fields,
@@ -262,7 +276,16 @@ export function LiveVoicePanel() {
               ? "पर्ची के आंकड़े जुड़ गए हैं!"
               : "Receipt details merged into conversation!"
         );
+      } else {
+        setShowParchiQuickFix(true);
       }
+    } catch {
+      setShowParchiQuickFix(true);
+      setReceiptMergedNote(
+        locale === "hi"
+          ? "ऑफ़लाइन मोड: नीचे पर्ची के 3 नंबर भरें"
+          : "Offline / blurry parchi — enter the 3 numbers below"
+      );
     } finally {
       setUploadingReceipt(false);
     }
@@ -332,6 +355,40 @@ export function LiveVoicePanel() {
     quickChips.push(locale === "hi" ? "₹50,000 मिले" : "Received ₹50,000");
   }
 
+  const renderTextInputBar = () => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmed = manualInput.trim();
+        if (!trimmed) return;
+        setManualInput("");
+        simulateUserTranscript(trimmed);
+      }}
+      className="flex items-center gap-1.5"
+    >
+      <input
+        type="text"
+        value={manualInput}
+        onChange={(e) => setManualInput(e.target.value)}
+        placeholder={
+          locale === "hi"
+            ? "यहाँ बोलकर या टाइप करके लिखें…"
+            : locale === "mr"
+              ? "येथे टाइप किंवा कीबोर्ड माइकने बोला…"
+              : "Type or use keyboard mic…"
+        }
+        className="min-h-10 flex-1 rounded-2xl border border-[var(--mn-border)] bg-[var(--mn-surface)] px-3.5 text-xs text-[var(--mn-dark-text)] placeholder:text-[var(--mn-muted-text)] focus:outline-none focus:ring-2 focus:ring-[var(--mn-primary)]/40"
+      />
+      <button
+        type="submit"
+        aria-label="Send message"
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--mn-primary)] text-white shadow-xs cursor-pointer"
+      >
+        <Send className="h-4 w-4" />
+      </button>
+    </form>
+  );
+
   return (
     <div className={isConversing ? "flex flex-1 flex-col min-h-0" : "space-y-4"}>
       {/* INITIAL STATE (Before conversation starts) */}
@@ -375,6 +432,8 @@ export function LiveVoicePanel() {
             onStop={() => void stopSession()}
             onToggleMute={toggleMute}
           />
+
+          {renderTextInputBar()}
 
           {errorMessage && (
             <div
@@ -803,6 +862,62 @@ export function LiveVoicePanel() {
               </div>
             )}
 
+            {/* Blurry / Offline Parchi Quick-Fix Fallback Card */}
+            {showParchiQuickFix && (
+              <div className="mr-4 rounded-3xl border border-[var(--mn-warm-accent)] bg-[var(--mn-surface)] p-4 text-xs space-y-2.5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-[var(--mn-dark-text)]">
+                    {locale === "hi" ? "पर्ची के 3 मुख्य नंबर भरें" : "Quick Parchi Fix (Offline / Blurry)"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowParchiQuickFix(false)}
+                    className="text-[var(--mn-muted-text)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    placeholder={locale === "hi" ? "वजन (q)" : "Weight (q)"}
+                    value={quickWeight}
+                    onChange={(e) => setQuickWeight(e.target.value)}
+                    className="min-h-10 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-xs font-semibold"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    placeholder={locale === "hi" ? "भाव (₹)" : "Rate (₹)"}
+                    value={quickRate}
+                    onChange={(e) => setQuickRate(e.target.value)}
+                    className="min-h-10 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-xs font-semibold"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    placeholder={locale === "hi" ? "मिले (₹)" : "Paid (₹)"}
+                    value={quickPaid}
+                    onChange={(e) => setQuickPaid(e.target.value)}
+                    className="min-h-10 rounded-xl border border-[var(--mn-border)] bg-[var(--mn-background)] px-2.5 text-xs font-semibold"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    const phrase = `${quickWeight || "0"} quintal at ${quickRate || "0"} received ${quickPaid || "0"}`;
+                    setShowParchiQuickFix(false);
+                    simulateUserTranscript(phrase);
+                  }}
+                >
+                  {locale === "hi" ? "हिसाब जोड़ें" : "Apply Parchi Figures"}
+                </Button>
+              </div>
+            )}
+
             {/* Embedded Captured Details Card (accessible inside scroll flow) */}
             {filledCount > 0 && (
               <Card>
@@ -822,7 +937,9 @@ export function LiveVoicePanel() {
                         className="flex min-h-9 items-center justify-between gap-2 py-1 text-xs"
                       >
                         <span className="text-[var(--mn-muted-text)]">{row.label}</span>
-                        <div className="flex items-center gap-2">
+                        {renderTextInputBar()}
+
+            <div className="flex items-center gap-2">
                           <span className="font-semibold tabular-nums text-[var(--mn-dark-text)]">
                             {row.value ?? "—"}
                           </span>
@@ -858,6 +975,8 @@ export function LiveVoicePanel() {
                 ))}
               </div>
             )}
+
+            {renderTextInputBar()}
 
             <div className="flex items-center gap-2">
               {/* Always-Accessible Camera / Upload Parchi Button */}
