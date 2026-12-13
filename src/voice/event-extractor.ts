@@ -27,21 +27,21 @@ export interface UnitConversionQuery {
 }
 
 const CROP_PATTERNS: Array<{ pattern: RegExp; canonical: string }> = [
-  { pattern: /\b(wheat|gehu|gehun)\b|गेहूँ|गेहूं|गहू|ಗೋಧಿ|கோதுமை|ഗോതമ്പ്|গম/i, canonical: "Wheat (गेहूँ)" },
-  { pattern: /\b(soybean|soya|soyabean)\b|सोयाबीन|ಸೋಯಾಬೀನ್/i, canonical: "Soybean (सोयाबीन)" },
-  { pattern: /\b(cotton|kapas)\b|कपास|कापूस|ಹತ್ತಿ|பருத்தி/i, canonical: "Cotton (कपास)" },
-  { pattern: /\b(onion|pyaz|pyaaz|kanda)\b|प्याज|कांदा|ಈರುಳ್ಳಿ|வெங்காயம்|സവാള|পেঁয়াজ/i, canonical: "Onion (प्याज)" },
+  { pattern: /\b(wheat|gehu|gehun)\b|गेहूँ|गेहूं|गेहुं|गहू|ಗೋಧಿ|கோதுமை|ഗോതമ്പ്|গম/i, canonical: "Wheat (गेहूँ)" },
+  { pattern: /\b(soybean|soya|soyabean)\b|सोयाबीन|सोया|ಸೋಯಾಬೀನ್/i, canonical: "Soybean (सोयाबीन)" },
+  { pattern: /\b(cotton|kapas)\b|कपास|कपूस|कापूस|ಹತ್ತಿ|பருத்தி/i, canonical: "Cotton (कपास)" },
+  { pattern: /\b(onion|pyaz|pyaaz|kanda)\b|प्याज|प्याज़|कांदा|कांदे|ಈರುಳ್ಳಿ|வெங்காயம்|സവാള|পেঁয়াজ/i, canonical: "Onion (प्याज)" },
   { pattern: /\b(paddy|rice|dhan|dhaan|chawal)\b|धान|भात|ಭತ್ತ|நெல்|നെല്ല്|ধান/i, canonical: "Paddy (धान)" },
-  { pattern: /\b(chana|gram|chickpea|harbara)\b|चना|हरभरा|ಕಡಲೆ/i, canonical: "Chana (चना)" },
-  { pattern: /\b(maize|makka|corn)\b|मक्का|मका|ಮೆಕ್ಕೆಜೋಳ/i, canonical: "Maize (मक्का)" },
-  { pattern: /\b(mustard|sarson|sarso)\b|सरसों|मोहरी|ಸಾಸಿವೆ|கடுகு/i, canonical: "Mustard (सरसों)" },
-  { pattern: /\b(potato|aloo|alu|batata)\b|आलू|बटाटा|ಆಲೂಗಡ್ಡೆ|உருளைக்கிழங்கு/i, canonical: "Potato (आलू)" },
+  { pattern: /\b(chana|chane|gram|chickpea|harbara)\b|चना|चने|चनों|हरभरा|ಕಡಲೆ/i, canonical: "Chana (चना)" },
+  { pattern: /\b(maize|makka|corn)\b|मक्का|मक्के|मका|ಮೆಕ್ಕೆಜೋಳ/i, canonical: "Maize (मक्का)" },
+  { pattern: /\b(mustard|sarson|sarso)\b|सरसों|सरसो|मोहरी|ಸಾಸಿವೆ|கடுகு/i, canonical: "Mustard (सरसों)" },
+  { pattern: /\b(potato|aloo|alu|batata)\b|आलू|आलुओं|बटाटा|बटाटे|ಆಲೂಗಡ್ಡೆ|உருளைக்கிழங்கு/i, canonical: "Potato (आलू)" },
   { pattern: /\b(tomato|tamatar)\b|टमाटर|टोमॅटो|ಟೊಮೆಟೊ|தக்காளி/i, canonical: "Tomato (टमाटर)" },
   { pattern: /\b(tur|toor|arhar|pigeon\s*pea)\b|तूर|अरहर|ತೊಗರಿ/i, canonical: "Tur / Arhar (तूर)" },
-  { pattern: /\b(groundnut|peanut|moongfali|mungfali)\b|मूंगफली|शेंगदाणा|ಕಡಲೆಕಾಯಿ/i, canonical: "Groundnut (मूंगफली)" },
-  { pattern: /\b(garlic|lahsun|lasun)\b|लहसुन|लसूण|ಬೆಳ್ಳುಳ್ಳಿ/i, canonical: "Garlic (लहसुन)" },
+  { pattern: /\b(groundnut|peanut|moongfali|mungfali)\b|मूंगफली|मूँगफली|शेंगदाणा|शेंगदाणे|ಕಡಲೆಕಾಯಿ/i, canonical: "Groundnut (मूंगफली)" },
+  { pattern: /\b(garlic|lahsun|lasun)\b|लहसुन|लहसून|लसूण|ಬೆಳ್ಳುಳ್ಳಿ/i, canonical: "Garlic (लहसुन)" },
   { pattern: /\b(turmeric|haldi)\b|हल्दी|हळद|ಅರಿಶಿನ|மஞ்சள்/i, canonical: "Turmeric (हल्दी)" },
-  { pattern: /\b(bajra|pearl\s*millet)\b|बाजरा|बाजरी|ಸಜ್ಜೆ/i, canonical: "Bajra (बाजरा)" },
+  { pattern: /\b(bajra|pearl\s*millet)\b|बाजरा|बाजरे|बाजरी|ಸಜ್ಜೆ/i, canonical: "Bajra (बाजरा)" },
   { pattern: /\b(jowar|sorghum)\b|ज्वार|ज्वारी|ಜೋಳ/i, canonical: "Jowar (ज्वार)" },
 ];
 

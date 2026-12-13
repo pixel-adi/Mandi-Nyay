@@ -318,6 +318,18 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           detectedIntent?: string;
           detectedLocale?: Locale;
         }) => {
+          const prevCrop = draftRef.current.cropName?.value;
+          const incomingCropEv = data.events?.find(
+            (ev) => ev.type === "SALE_FIELD_UPDATED" && ev.field === "cropName"
+          );
+          if (
+            incomingCropEv &&
+            "value" in incomingCropEv &&
+            prevCrop &&
+            incomingCropEv.value !== prevCrop
+          ) {
+            resetDraft();
+          }
           if (data.nextDraft) {
             draftRef.current = data.nextDraft;
           }
@@ -547,7 +559,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         }
       }
     },
-    [clearTranscripts, dispatchEvents, locale, setLocale, speakText]
+    [clearTranscripts, dispatchEvents, locale, resetDraft, setLocale, speakText]
   );
 
   const startBrowserMicFallback = useCallback((): boolean => {
@@ -603,6 +615,22 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const startSession = useCallback(async () => {
     setErrorMessage(null);
     stopFallbackAudio();
+
+    // Starting a brand-new conversation (no prior messages) must clear any stale draft
+    // left over in sessionStorage from /review, /reconcile, or an earlier crop.
+    if (transcripts.length === 0) {
+      resetDraft();
+      draftRef.current = createEmptyDraft(`draft_${Date.now()}`);
+      setLiveBreakdown(null);
+      setMandiRateContext(null);
+      setUnitConversion(null);
+      setApmcAlerts([]);
+      setSanityWarnings([]);
+      setBuyerQuestion(null);
+      setShouldPromptReceiptPhoto(false);
+      setWeightCutPct(0);
+    }
+
     setState("connecting");
 
     try {
@@ -679,7 +707,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         err instanceof Error ? err.message : "Failed to initialize voice session."
       );
     }
-  }, [appendTranscript, startBrowserMicFallback, stopFallbackAudio]);
+  }, [appendTranscript, resetDraft, startBrowserMicFallback, stopFallbackAudio, transcripts.length]);
 
   const stopSession = useCallback(async () => {
     isLiveSarvamRef.current = false;

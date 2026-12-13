@@ -321,6 +321,18 @@ export function runLocalVoiceOrchestration(params: {
   const events = extractEventsFromTranscript(params.transcript, nextDraft);
   const detectedIntent = detectVoiceIntent(params.transcript);
 
+  const newCropEvent = events.find(
+    (ev) => ev.type === "SALE_FIELD_UPDATED" && ev.field === "cropName"
+  );
+  if (
+    newCropEvent &&
+    "value" in newCropEvent &&
+    nextDraft.cropName?.value &&
+    newCropEvent.value !== nextDraft.cropName.value
+  ) {
+    nextDraft = createEmptyDraft();
+  }
+
   for (const ev of events) {
     nextDraft = applyTransactionEvent(nextDraft, ev);
   }
