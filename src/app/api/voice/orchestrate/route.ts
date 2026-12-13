@@ -241,6 +241,22 @@ function buildAssistantReply(params: {
   return parts.join(" ") || copy.askDetails;
 }
 
+function detectSpokenLocale(transcript: string, fallback: Locale): Locale {
+  if (/[\u0C80-\u0CFF]/.test(transcript)) return "kn";
+  if (/[\u0B80-\u0BFF]/.test(transcript)) return "ta";
+  if (/[\u0D00-\u0D7F]/.test(transcript)) return "ml";
+  if (/[\u0980-\u09FF]/.test(transcript)) return "bn";
+  if (/[\u0900-\u097F]/.test(transcript)) return fallback === "mr" ? "mr" : "hi";
+  // If purely English words (no Hinglish markers) and fallback is non-English, keep clean English reply
+  const hasHinglish = /\b(gehu|becha|mile|mila|bhav|kilo|kadta|bhada|hammali|hisaab|kitna|baaki|mann|bori)\b/i.test(
+    transcript
+  );
+  if (!hasHinglish && /^[a-zA-Z0-9\s.,₹%?'"!-]+$/.test(transcript.trim())) {
+    return "en";
+  }
+  return fallback;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const json: unknown = await req.json();
@@ -253,10 +269,11 @@ export async function POST(req: NextRequest) {
     }
 
     const { transcript, mandiId } = parsed.data;
-    const locale: Locale =
+    const baseLocale: Locale =
       parsed.data.locale && isSupportedLocale(parsed.data.locale)
         ? parsed.data.locale
         : "hi";
+    const locale = detectSpokenLocale(transcript, baseLocale);
 
     let nextDraft: SaleDraft = parsed.data.draft ?? createEmptyDraft();
     const events = extractEventsFromTranscript(transcript, nextDraft);
@@ -376,6 +393,7 @@ export async function POST(req: NextRequest) {
       events,
       nextDraft,
       detectedIntent,
+      detectedLocale: locale,
       liveBreakdown,
       mandiRateContext,
       unitConversion,

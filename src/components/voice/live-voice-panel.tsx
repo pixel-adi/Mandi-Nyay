@@ -28,6 +28,7 @@ import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { saveLocalSale } from "@/db/local-history";
+import { compareReceiptWithDraft, type ReceiptFieldComparison } from "@/receipts/comparator";
 import { getRateHealthTier } from "@/lib/rates/mandi-rates";
 import { formatINRCompact } from "@/lib/finance/format-inr";
 import { cn } from "@/lib/cn";
@@ -40,6 +41,7 @@ export function LiveVoicePanel() {
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
   const [receiptMergedNote, setReceiptMergedNote] = useState<string | null>(null);
+  const [receiptConflicts, setReceiptConflicts] = useState<ReceiptFieldComparison[]>([]);
   const [showChatsSheet, setShowChatsSheet] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -48,6 +50,7 @@ export function LiveVoicePanel() {
     audioLevel,
     isMuted,
     usingFallbackMic,
+    interimTranscript,
     transcripts,
     savedChats,
     activeChatId,
@@ -61,8 +64,10 @@ export function LiveVoicePanel() {
     weightCutPct,
     autoSaveRequested,
     showBuyerRequested,
+    navigateTarget,
     clearAutoSaveFlag,
     clearShowBuyerFlag,
+    clearNavigateTarget,
     startSession,
     stopSession,
     toggleMute,
@@ -144,12 +149,33 @@ export function LiveVoicePanel() {
   useEffect(() => {
     if (showBuyerRequested && !calculating) {
       clearShowBuyerFlag();
-      const tId = window.setTimeout(() => {
-        void handleCalculateAndSave();
+      const tId = window.setTimeout(async () => {
+        if (liveBreakdown) {
+          setReconciliation(liveBreakdown);
+          router.push("/reconcile?proof=1");
+        } else {
+          await handleCalculateAndSave();
+        }
       }, 0);
       return () => window.clearTimeout(tId);
     }
-  }, [showBuyerRequested, calculating, clearShowBuyerFlag, handleCalculateAndSave]);
+  }, [
+    showBuyerRequested,
+    calculating,
+    clearShowBuyerFlag,
+    handleCalculateAndSave,
+    liveBreakdown,
+    router,
+    setReconciliation,
+  ]);
+
+  useEffect(() => {
+    if (navigateTarget) {
+      const target = navigateTarget;
+      clearNavigateTarget();
+      router.push(target);
+    }
+  }, [navigateTarget, clearNavigateTarget, router]);
 
   const handleInlineReceiptUpload = async (file: File) => {
     setUploadingReceipt(true);
@@ -165,42 +191,61 @@ export function LiveVoicePanel() {
       });
       const data = (await res.json()) as {
         extraction?: {
+          confidence?: number;
           fields?: {
             cropName?: string;
             grossWeight?: string;
             ratePerUnit?: string;
+            totalPaid?: string;
           };
         };
       };
       if (res.ok && data.extraction?.fields) {
         const now = new Date().toISOString();
         const fields = data.extraction.fields;
-        if (fields.cropName) {
-          dispatchEvent({
-            type: "SALE_FIELD_UPDATED",
-            field: "cropName",
-            value: fields.cropName,
-            source: "receipt",
-            timestamp: now,
-          });
-        }
-        if (fields.grossWeight) {
-          dispatchEvent({
-            type: "SALE_FIELD_UPDATED",
-            field: "grossWeight",
-            value: fields.grossWeight,
-            source: "receipt",
-            timestamp: now,
-          });
-        }
-        if (fields.ratePerUnit) {
-          dispatchEvent({
-            type: "SALE_FIELD_UPDATED",
-            field: "ratePerUnit",
-            value: fields.ratePerUnit,
-            source: "receipt",
-            timestamp: now,
-          });
+        const comparisons = compareReceiptWithDraft(
+          draft,
+          fields,
+          data.extraction.confidence ?? 0.9
+        );
+        const conflicts = comparisons.filter((c) => c.status === "CONFLICT");
+        setReceiptConflicts(conflicts);
+
+        if (conflicts.length > 0) {
+          const first = conflicts[0];
+          const conflictSpeech =
+            locale === "hi"
+              ? `ध्यान दें: आपने ${first.label} ${first.farmerValue} बताया, लेकिन पर्ची में ${first.receiptValue} लिखा है। नीचे सही मान चुनें।`
+              : `Hold on — your spoken ${first.label} (${first.farmerValue}) differs from the parchi (${first.receiptValue}). Please choose which to keep below.`;
+          speakText(conflictSpeech);
+        } else {
+          if (fields.cropName) {
+            dispatchEvent({
+              type: "SALE_FIELD_UPDATED",
+              field: "cropName",
+              value: fields.cropName,
+              source: "receipt",
+              timestamp: now,
+            });
+          }
+          if (fields.grossWeight) {
+            dispatchEvent({
+              type: "SALE_FIELD_UPDATED",
+              field: "grossWeight",
+              value: fields.grossWeight,
+              source: "receipt",
+              timestamp: now,
+            });
+          }
+          if (fields.ratePerUnit) {
+            dispatchEvent({
+              type: "SALE_FIELD_UPDATED",
+              field: "ratePerUnit",
+              value: fields.ratePerUnit,
+              source: "receipt",
+              timestamp: now,
+            });
+          }
         }
         dispatchEvent({
           type: "RECEIPT_ANALYZED",
@@ -209,9 +254,13 @@ export function LiveVoicePanel() {
           timestamp: now,
         });
         setReceiptMergedNote(
-          locale === "hi"
-            ? "पर्ची के आंकड़े जुड़ गए हैं!"
-            : "Receipt details merged into conversation!"
+          conflicts.length > 0
+            ? locale === "hi"
+              ? `पर्ची में ${conflicts.length} अंतर मिला — नीचे जांचें`
+              : `${conflicts.length} mismatch found vs. spoken details`
+            : locale === "hi"
+              ? "पर्ची के आंकड़े जुड़ गए हैं!"
+              : "Receipt details merged into conversation!"
         );
       }
     } finally {
@@ -404,6 +453,7 @@ export function LiveVoicePanel() {
                 onClick={() => {
                   setUploadedPreviewUrl(null);
                   setReceiptMergedNote(null);
+                  setReceiptConflicts([]);
                   startNewChat();
                 }}
                 className="inline-flex h-9 items-center gap-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
@@ -412,6 +462,30 @@ export function LiveVoicePanel() {
                 <span>{locale === "hi" ? "नया" : "New"}</span>
               </button>
             </div>
+          </div>
+
+          {/* Live 5-Pill Slot Strip */}
+          <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {[
+              { key: "crop", label: draft.cropName?.value?.split("(")[0].trim() || (locale === "hi" ? "फसल" : "Crop"), filled: Boolean(draft.cropName?.value) },
+              { key: "weight", label: draft.grossWeight?.value ? `${draft.grossWeight.value} ${draft.weightUnit?.value ?? "q"}` : (locale === "hi" ? "वजन" : "Weight"), filled: Boolean(draft.grossWeight?.value) },
+              { key: "rate", label: draft.ratePerUnit?.value ? `₹${draft.ratePerUnit.value}` : (locale === "hi" ? "भाव" : "Rate"), filled: Boolean(draft.ratePerUnit?.value) },
+              { key: "cuts", label: draft.deductions.length > 0 ? `${draft.deductions.length} ${locale === "hi" ? "कटौती" : "Cuts"}` : (locale === "hi" ? "कटौती" : "Cuts"), filled: draft.deductions.length > 0 },
+              { key: "paid", label: firstPayment?.amount ? formatINRCompact(firstPayment.amount) : (locale === "hi" ? "मिले" : "Paid"), filled: Boolean(firstPayment?.amount) },
+            ].map((slot) => (
+              <span
+                key={slot.key}
+                className={cn(
+                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
+                  slot.filled
+                    ? "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                    : "border border-dashed border-[var(--mn-warm-accent)]/60 bg-[var(--mn-surface)] text-[var(--mn-muted-text)]"
+                )}
+              >
+                {slot.filled ? "✓ " : ""}
+                {slot.label}
+              </span>
+            ))}
           </div>
 
           {errorMessage && (
@@ -460,6 +534,13 @@ export function LiveVoicePanel() {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {interimTranscript && (
+              <div className="ml-6 rounded-3xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)]/50 px-4 py-2.5 text-sm italic text-[var(--mn-dark-text)] animate-pulse">
+                {locale === "hi" ? "सुन रहा हूँ: " : "Hearing: "}
+                {interimTranscript}
+              </div>
             )}
 
             {/* Embedded Agmarknet Market Rate Card */}
@@ -598,6 +679,106 @@ export function LiveVoicePanel() {
                     </p>
                   </div>
                 </div>
+
+                {/* 0.5-Second Mandi Fairness Meter */}
+                <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px] font-bold text-center">
+                  <div
+                    className={cn(
+                      "rounded-xl px-2 py-1.5",
+                      mandiRateContext && (mandiRateContext.rateDeltaVsModal ?? 0) < -50
+                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
+                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                    )}
+                  >
+                    {locale === "hi" ? "बाजार भाव" : "Market"}:{" "}
+                    {mandiRateContext && (mandiRateContext.rateDeltaVsModal ?? 0) < -50
+                      ? locale === "hi"
+                        ? "कम"
+                        : "Low"
+                      : locale === "hi"
+                        ? "सही"
+                        : "Fair"}
+                  </div>
+                  <div
+                    className={cn(
+                      "rounded-xl px-2 py-1.5",
+                      weightCutPct > 2
+                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
+                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                    )}
+                  >
+                    {locale === "hi" ? "कटौती" : "Cut"}: {weightCutPct <= 2 ? "≤2%" : `${weightCutPct}%`}
+                  </div>
+                  <div
+                    className={cn(
+                      "rounded-xl px-2 py-1.5",
+                      mandiRateContext?.belowMsp
+                        ? "bg-[var(--mn-danger-soft)] text-[var(--mn-danger)]"
+                        : "bg-[var(--mn-soft-green)] text-[var(--mn-primary)]"
+                    )}
+                  >
+                    MSP: {mandiRateContext?.belowMsp ? (locale === "hi" ? "कम" : "Below") : "OK"}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Voice vs. Parchi Cross-Examination Conflict Resolver */}
+            {receiptConflicts.length > 0 && (
+              <div className="mr-4 rounded-3xl border-2 border-[var(--mn-warm-accent)] bg-[var(--mn-warm-accent-soft)] p-4 text-xs space-y-2.5">
+                <p className="font-extrabold text-[#6E470C]">
+                  {locale === "hi"
+                    ? "पर्ची बनाम आपकी बात — अंतर मिला"
+                    : "Voice vs. Parchi Mismatch Found"}
+                </p>
+                {receiptConflicts.map((c) => (
+                  <div key={c.field} className="rounded-2xl bg-white/90 p-3 space-y-2">
+                    <p className="font-bold text-[var(--mn-dark-text)]">
+                      {c.label}: {locale === "hi" ? "बोला" : "Spoken"}{" "}
+                      <span className="text-[var(--mn-primary)]">{c.farmerValue}</span> vs{" "}
+                      {locale === "hi" ? "पर्ची" : "Parchi"}{" "}
+                      <span className="text-[var(--mn-danger)]">{c.receiptValue}</span>
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReceiptConflicts((prev) =>
+                            prev.filter((item) => item.field !== c.field)
+                          )
+                        }
+                        className="flex-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 py-1.5 font-bold text-[var(--mn-primary)] cursor-pointer"
+                      >
+                        {locale === "hi" ? "बोला हुआ रखें" : "Keep Spoken"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            c.receiptValue &&
+                            (c.field === "cropName" ||
+                              c.field === "grossWeight" ||
+                              c.field === "ratePerUnit")
+                          ) {
+                            dispatchEvent({
+                              type: "SALE_FIELD_UPDATED",
+                              field: c.field,
+                              value: c.receiptValue,
+                              source: "manual",
+                              timestamp: new Date().toISOString(),
+                            });
+                          }
+                          setReceiptConflicts((prev) =>
+                            prev.filter((item) => item.field !== c.field)
+                          );
+                        }}
+                        className="flex-1 rounded-xl bg-[var(--mn-primary)] px-2.5 py-1.5 font-bold text-white cursor-pointer"
+                      >
+                        {locale === "hi" ? "पर्ची मानें" : "Use Parchi"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

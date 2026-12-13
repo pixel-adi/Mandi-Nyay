@@ -4,7 +4,10 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { SarvamVoiceAdapter } from "./sarvam-adapter";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { type Locale } from "@/lib/i18n/dictionaries";
 import { SPEECH_LANG_MAP } from "@/lib/i18n/speech-locale";
+import { loadLocalSales } from "@/db/local-history";
+import { formatINRCompact } from "@/lib/finance/format-inr";
 import type { reconcileSale } from "@/finance/engine";
 import type { ApmcAlert } from "@/finance/types";
 import type {
@@ -27,11 +30,18 @@ export interface SavedVoiceChat {
   transcripts: TranscriptEntry[];
 }
 
+interface BrowserSpeechRecognitionResultEvent {
+  results: ArrayLike<{
+    isFinal: boolean;
+    0: { transcript: string };
+  }>;
+}
+
 interface BrowserSpeechRecognition {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((ev: BrowserSpeechRecognitionResultEvent) => void) | null;
   onerror: ((ev: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -45,6 +55,7 @@ interface VoiceContextValue {
   audioLevel: number;
   isMuted: boolean;
   usingFallbackMic: boolean;
+  interimTranscript: string;
   transcripts: TranscriptEntry[];
   savedChats: SavedVoiceChat[];
   activeChatId: string;
@@ -59,15 +70,17 @@ interface VoiceContextValue {
   latestAssistantReply: string | null;
   autoSaveRequested: boolean;
   showBuyerRequested: boolean;
+  navigateTarget: string | null;
   clearAutoSaveFlag: () => void;
   clearShowBuyerFlag: () => void;
+  clearNavigateTarget: () => void;
   startSession: () => Promise<void>;
   stopSession: () => Promise<void>;
   toggleMute: () => void;
   clearTranscripts: () => void;
   startNewChat: () => void;
   loadChat: (chatId: string) => void;
-  speakText: (text: string) => void;
+  speakText: (text: string, overrideLocale?: Locale) => void;
   simulateUserTranscript: (content: string) => void;
 }
 
@@ -78,6 +91,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [audioLevel, setAudioLevel] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [usingFallbackMic, setUsingFallbackMic] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState("");
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [savedChats, setSavedChats] = useState<SavedVoiceChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string>("chat_current");
@@ -112,6 +126,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   );
   const [autoSaveRequested, setAutoSaveRequested] = useState(false);
   const [showBuyerRequested, setShowBuyerRequested] = useState(false);
+  const [navigateTarget, setNavigateTarget] = useState<string | null>(null);
 
   const stopFallbackAudio = useCallback(() => {
     isSpeakingFallbackRef.current = false;
@@ -125,11 +140,12 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const speakText = useCallback(
-    (text: string) => {
+    (text: string, overrideLocale?: Locale) => {
       if (typeof window === "undefined") return;
       // Never talk over an active Sarvam Samvaad voice call
       if (isLiveSarvamRef.current) return;
 
+      const activeLoc = overrideLocale ?? locale;
       stopFallbackAudio();
       isSpeakingFallbackRef.current = true;
       // Pause browser mic while speaking so speaker output never loops back into STT
@@ -146,7 +162,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       fetch("/api/sarvam/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.slice(0, 450), locale }),
+        body: JSON.stringify({ text: text.slice(0, 450), locale: activeLoc }),
       })
         .then((res) => res.json())
         .then((data: { audioBase64?: string; fallback?: boolean }) => {
@@ -164,7 +180,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           }
           if ("speechSynthesis" in window) {
             const u = new SpeechSynthesisUtterance(text);
-            u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+            u.lang = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
             u.rate = 0.95;
             u.onend = finishSpeaking;
             u.onerror = finishSpeaking;
@@ -176,7 +192,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         .catch(() => {
           if (!isLiveSarvamRef.current && "speechSynthesis" in window) {
             const u = new SpeechSynthesisUtterance(text);
-            u.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
+            u.lang = SPEECH_LANG_MAP[activeLoc] ?? "hi-IN";
             u.rate = 0.95;
             u.onend = finishSpeaking;
             u.onerror = finishSpeaking;
@@ -255,6 +271,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               weightCutPct?: number;
               assistantReply?: string;
               detectedIntent?: string;
+              detectedLocale?: Locale;
             }) => {
               if (data.events && data.events.length > 0) {
                 dispatchEvents(data.events);
@@ -283,13 +300,52 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
               if (data.detectedIntent === "show_buyer") {
                 setShowBuyerRequested(true);
               }
+              if (data.detectedIntent === "open_history") {
+                setNavigateTarget("/history");
+              }
+              if (data.detectedIntent === "open_rates") {
+                setNavigateTarget("/rates");
+              }
               if (data.detectedIntent === "reset") {
                 clearTranscripts();
+                return;
+              }
+              if (data.detectedIntent === "query_pending") {
+                const sales = loadLocalSales();
+                let pendingSum = 0;
+                let caughtSum = 0;
+                let pendingCount = 0;
+                for (const s of sales) {
+                  const diff = Number(s.breakdown.difference || 0);
+                  if (diff > 1 && s.breakdown.outcome !== "MATCHED") {
+                    pendingCount += 1;
+                    pendingSum += diff;
+                  }
+                  if (s.breakdown.outcome === "UNEXPLAINED_SHORTFALL") {
+                    caughtSum += diff;
+                  }
+                }
+                const activeLoc = data.detectedLocale ?? locale;
+                const ledgerReply =
+                  activeLoc === "hi"
+                    ? `आपके खाते में ${pendingCount} पर्चियों के ${formatINRCompact(pendingSum)} बाकी हैं और कुल ${formatINRCompact(caughtSum)} के अंतर पकड़े गए हैं।`
+                    : `You have ${pendingCount} pending receipts totaling ${formatINRCompact(pendingSum)}, with ${formatINRCompact(caughtSum)} in shortfalls caught.`;
+                setTranscripts((prev) => [
+                  ...prev,
+                  {
+                    id: `${Date.now()}-ledger`,
+                    role: "assistant",
+                    content: ledgerReply,
+                    timestamp: new Date().toISOString(),
+                  },
+                ]);
+                speakText(ledgerReply, activeLoc);
                 return;
               }
 
               // Avoid duplicate assistant replies when Sarvam Samvaad is streaming live
               if (data.assistantReply && !isLiveSarvamRef.current) {
+                const activeLoc = data.detectedLocale ?? locale;
                 setLatestAssistantReply(data.assistantReply);
                 setTranscripts((prev) => [
                   ...prev,
@@ -300,7 +356,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
                     timestamp: new Date().toISOString(),
                   },
                 ]);
-                speakText(data.assistantReply);
+                speakText(data.assistantReply, activeLoc);
               }
             }
           )
@@ -325,20 +381,27 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
       recognitionRef.current?.stop();
       const rec = new Rec();
       rec.lang = SPEECH_LANG_MAP[locale] ?? "hi-IN";
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.continuous = false;
 
       rec.onresult = (ev) => {
-        const result = ev.results?.[0]?.[0]?.transcript?.trim();
-        if (result) {
-          appendTranscript("user", result);
+        const last = ev.results?.[ev.results.length - 1];
+        const text = last?.[0]?.transcript?.trim() ?? "";
+        if (!text) return;
+        if (last?.isFinal) {
+          setInterimTranscript("");
+          appendTranscript("user", text);
+        } else {
+          setInterimTranscript(text);
         }
       };
       rec.onerror = () => {
+        setInterimTranscript("");
         setUsingFallbackMic(false);
         setState("disconnected");
       };
       rec.onend = () => {
+        setInterimTranscript("");
         setUsingFallbackMic(false);
         setState("disconnected");
       };
@@ -520,6 +583,10 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
     setShowBuyerRequested(false);
   }, []);
 
+  const clearNavigateTarget = useCallback(() => {
+    setNavigateTarget(null);
+  }, []);
+
   const simulateUserTranscript = useCallback(
     (content: string) => {
       appendTranscript("user", content);
@@ -534,6 +601,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         audioLevel,
         isMuted,
         usingFallbackMic,
+        interimTranscript,
         transcripts,
         savedChats,
         activeChatId,
@@ -548,8 +616,10 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         latestAssistantReply,
         autoSaveRequested,
         showBuyerRequested,
+        navigateTarget,
         clearAutoSaveFlag,
         clearShowBuyerFlag,
+        clearNavigateTarget,
         startSession,
         stopSession,
         toggleMute,

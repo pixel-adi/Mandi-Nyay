@@ -14,6 +14,8 @@ export type VoiceActionIntent =
   | "show_buyer"
   | "convert_units"
   | "open_history"
+  | "open_rates"
+  | "query_pending"
   | "reset"
   | "none";
 
@@ -125,6 +127,12 @@ function cleanNumber(raw: string): string {
 export function detectVoiceIntent(transcript: string): VoiceActionIntent {
   if (/show buyer|counter proof|buyer card|दुकानदार को दिखा|व्यापारी को दिखा|प्रूफ दिखा/i.test(transcript)) {
     return "show_buyer";
+  }
+  if (/pending money|pending dues|how much.*pending|kitna.*baaki|total.*shortfall|बाकी पैसे|कुल बकाया/i.test(transcript)) {
+    return "query_pending";
+  }
+  if (/open rates|show rates|mandi rates page|भाव दिखाओ/i.test(transcript)) {
+    return "open_rates";
   }
   if (/convert|kitna quintal|kitne kilo|to quintal|to kg|mein kitna|बदलो/i.test(transcript)) {
     return "convert_units";

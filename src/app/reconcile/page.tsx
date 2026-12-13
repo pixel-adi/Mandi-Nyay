@@ -14,6 +14,7 @@ import {
   VolumeX,
   Maximize2,
   MessageCircle,
+  PhoneCall,
   X,
 } from "lucide-react";
 import { MobileShell } from "@/components/layout/mobile-shell";
@@ -40,6 +41,16 @@ export default function ReconcileResultsPage() {
   const [saved, setSaved] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [showCounterCard, setShowCounterCard] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("proof") === "1" && reconciliation) {
+        const tId = window.setTimeout(() => setShowCounterCard(true), 0);
+        return () => window.clearTimeout(tId);
+      }
+    }
+  }, [reconciliation]);
 
   useEffect(() => {
     return () => {
@@ -458,13 +469,44 @@ export default function ReconcileResultsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCounterCard(false)}
-            className="mx-auto inline-flex min-h-12 w-full max-w-md items-center justify-center rounded-2xl bg-white px-6 py-3 text-sm font-bold text-[#142B20] cursor-pointer"
-          >
-            {rCopy.closeCounterCard}
-          </button>
+          <div className="mx-auto w-full max-w-md space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleSpeak}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[var(--mn-warm-accent)] px-4 py-3 text-xs font-extrabold text-[var(--mn-dark-text)] shadow-md cursor-pointer"
+              >
+                {speaking ? (
+                  <VolumeX className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+                <span>
+                  {speaking
+                    ? locale === "hi"
+                      ? "रोकें"
+                      : "Stop"
+                    : locale === "hi"
+                      ? "व्यापारी को सुनाएं"
+                      : "Speak to Buyer"}
+                </span>
+              </button>
+              <a
+                href="tel:18002700224"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white/15 px-4 py-3 text-xs font-bold text-white"
+              >
+                <PhoneCall className="h-4 w-4" />
+                <span>{locale === "hi" ? "eNAM हेल्पलाइन" : "Mandi Helpline"}</span>
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCounterCard(false)}
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-white px-6 py-3 text-sm font-bold text-[#142B20] cursor-pointer"
+            >
+              {rCopy.closeCounterCard}
+            </button>
+          </div>
         </div>
       )}
     </MobileShell>
