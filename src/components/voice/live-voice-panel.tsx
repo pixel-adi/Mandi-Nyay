@@ -29,6 +29,7 @@ import { ProvenanceBadge } from "@/components/ui/provenance-badge";
 import { useVoiceAgent } from "@/voice/voice-provider";
 import { useTransactionDraft } from "@/transactions/transaction-provider";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { getVoiceCardCopy } from "@/lib/i18n/voice-card-copy";
 import { loadLocalSales, saveLocalSale } from "@/db/local-history";
 import { reconcileSale } from "@/finance/engine";
 import type { TransactionEvent } from "@/transactions/events";
@@ -40,6 +41,7 @@ import { cn } from "@/lib/cn";
 export function LiveVoicePanel() {
   const router = useRouter();
   const { t, locale } = useLocale();
+  const vCopy = getVoiceCardCopy(locale);
   const { draft, setReconciliation, dispatchEvent } = useTransactionDraft();
   const [calculating, setCalculating] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
@@ -72,6 +74,7 @@ export function LiveVoicePanel() {
     apmcAlerts,
     sanityWarnings,
     buyerQuestion,
+    languageSwitchedLabel,
     shouldPromptReceiptPhoto,
     weightCutPct,
     autoSaveRequested,
@@ -627,6 +630,11 @@ export function LiveVoicePanel() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {languageSwitchedLabel && (
+                <span className="rounded-full bg-[var(--mn-warm-accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[#6E470C] animate-pulse">
+                  🌐 {languageSwitchedLabel}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setShowChatsSheet(true)}
@@ -647,7 +655,7 @@ export function LiveVoicePanel() {
                 className="inline-flex h-9 items-center gap-1 rounded-xl bg-[var(--mn-soft-green)] px-2.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{locale === "hi" ? "नया" : "New"}</span>
+                <span>{vCopy.newChat}</span>
               </button>
             </div>
           </div>
@@ -692,7 +700,7 @@ export function LiveVoicePanel() {
                         className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--mn-background)] px-2.5 py-1 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
-                        <span>{locale === "hi" ? "सुनें" : "Listen"}</span>
+                        <span>{vCopy.listen}</span>
                       </button>
                     )}
                   </li>
@@ -702,7 +710,7 @@ export function LiveVoicePanel() {
 
             {interimTranscript && (
               <div className="ml-6 rounded-3xl border border-dashed border-[var(--mn-primary)]/40 bg-[var(--mn-soft-green)]/50 px-4 py-2.5 text-sm italic text-[var(--mn-dark-text)] animate-pulse">
-                {locale === "hi" ? "सुन रहा हूँ: " : "Hearing: "}
+                {vCopy.hearing}
                 {interimTranscript}
               </div>
             )}
@@ -806,19 +814,19 @@ export function LiveVoicePanel() {
                     draft.ratePerUnit?.value ? `₹${Number(draft.ratePerUnit.value).toLocaleString("en-IN")}/q` : null,
                   ]
                     .filter(Boolean)
-                    .join(" • ") || (locale === "hi" ? "लाइव हिसाब" : "Live Hisaab")}
+                    .join(" • ") || vCopy.liveHisaab}
                 </p>
                 {weightCutPct > 2 ? (
                   <span className="shrink-0 rounded-full bg-[var(--mn-danger-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-danger)]">
-                    {weightCutPct}% {locale === "hi" ? "कटौती" : "cut"}
+                    {weightCutPct}% {vCopy.cut}
                   </span>
                 ) : mandiRateContext?.belowMsp ? (
                   <span className="shrink-0 rounded-full bg-[var(--mn-warm-accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[#6E470C]">
-                    ⚠ {locale === "hi" ? "MSP से कम" : "Below MSP"}
+                    ⚠ {vCopy.belowMsp}
                   </span>
                 ) : mandiRateContext ? (
                   <span className="shrink-0 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--mn-primary)]">
-                    ✓ {locale === "hi" ? "सही भाव" : "Fair Rate"}
+                    ✓ {vCopy.fairRate}
                   </span>
                 ) : null}
               </div>
@@ -828,7 +836,7 @@ export function LiveVoicePanel() {
                 <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[var(--mn-background)] p-2.5 text-center tabular-nums">
                   <div>
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "मिलने थे" : "Payable"}
+                      {vCopy.payable}
                     </p>
                     <p className="text-base font-extrabold text-[var(--mn-primary)]">
                       {formatINRCompact(liveBreakdown.expectedPayment)}
@@ -836,7 +844,7 @@ export function LiveVoicePanel() {
                   </div>
                   <div>
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "मिले" : "Paid"}
+                      {vCopy.paid}
                     </p>
                     <p className="text-base font-extrabold text-[var(--mn-dark-text)]">
                       {formatINRCompact(liveBreakdown.totalReceived)}
@@ -844,7 +852,7 @@ export function LiveVoicePanel() {
                   </div>
                   <div>
                     <p className="text-[11px] text-[var(--mn-muted-text)]">
-                      {locale === "hi" ? "बाकी" : "Due"}
+                      {vCopy.due}
                     </p>
                     <p className="text-base font-extrabold text-[var(--mn-danger)]">
                       {formatINRCompact(liveBreakdown.difference)}
@@ -970,9 +978,7 @@ export function LiveVoicePanel() {
                       </span>
                     </>
                   ) : (
-                    <span>
-                      {locale === "hi" ? "सभी आंकड़े सुरक्षित" : "Live audit active"}
-                    </span>
+                    <span>{vCopy.liveAuditActive}</span>
                   )}
                 </span>
                 {filledCount > 0 && (
@@ -981,7 +987,7 @@ export function LiveVoicePanel() {
                     onClick={() => setShowDetailsTable(true)}
                     className="shrink-0 rounded-full bg-[var(--mn-soft-green)] px-2.5 py-1 text-[11px] font-bold text-[var(--mn-primary)] cursor-pointer hover:bg-[var(--mn-primary)] hover:text-white transition-colors"
                   >
-                    {locale === "hi" ? "पूरा विवरण" : "Details"} ({filledCount}/6) ↗
+                    {vCopy.details} ({filledCount}/6) ↗
                   </button>
                 )}
               </div>
@@ -996,9 +1002,7 @@ export function LiveVoicePanel() {
             !savePromptDismissed && (
               <div className="shrink-0 mb-2 rounded-3xl border border-[var(--mn-primary)]/30 bg-[var(--mn-soft-green)] p-3.5 space-y-2.5">
                 <p className="text-sm font-bold text-[var(--mn-dark-text)]">
-                  {locale === "hi"
-                    ? "क्या इस सौदे की पक्की पर्ची सेव करें? (बाद में देखने के लिए)"
-                    : "Save this sale's Pakki Parchi so you can access it later?"}
+                  {vCopy.savePromptQuestion}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1011,18 +1015,14 @@ export function LiveVoicePanel() {
                     }}
                     className="flex-1 rounded-2xl"
                   >
-                    {calculating
-                      ? "..."
-                      : locale === "hi"
-                        ? "हाँ, पर्ची सेव करें"
-                        : "Yes, Save Parchi"}
+                    {calculating ? "..." : vCopy.savePromptYes}
                   </Button>
                   <button
                     type="button"
                     onClick={() => setSavePromptDismissed(true)}
                     className="min-h-9 rounded-2xl bg-white px-3.5 text-xs font-bold text-[var(--mn-muted-text)] cursor-pointer"
                   >
-                    {locale === "hi" ? "बाद में" : "Not now"}
+                    {vCopy.savePromptLater}
                   </button>
                 </div>
               </div>
@@ -1058,7 +1058,7 @@ export function LiveVoicePanel() {
                 )}
               >
                 <Camera className="h-4 w-4" />
-                <span>{uploadingReceipt ? "..." : locale === "hi" ? "पर्ची" : "Parchi"}</span>
+                <span>{uploadingReceipt ? "..." : vCopy.parchi}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -1079,7 +1079,7 @@ export function LiveVoicePanel() {
                   className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[var(--mn-soft-green)] px-3.5 text-xs font-bold text-[var(--mn-primary)] cursor-pointer"
                 >
                   <Mic className="h-4 w-4" />
-                  <span>{locale === "hi" ? "बोलें" : "Mic"}</span>
+                  <span>{vCopy.mic}</span>
                 </button>
               ) : (
                 <>
@@ -1188,7 +1188,7 @@ export function LiveVoicePanel() {
                 onClick={() => setShowDetailsTable(false)}
                 className="min-h-11 rounded-2xl bg-[var(--mn-background)] px-4 text-xs font-bold text-[var(--mn-dark-text)] cursor-pointer"
               >
-                {locale === "hi" ? "बंद करें" : "Close"}
+                {vCopy.close}
               </button>
               <Button
                 type="button"

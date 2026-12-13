@@ -20,6 +20,8 @@ import {
 import { getStoredMandiId } from "@/lib/rates/selected-mandi";
 import { applyMspComparison, runLocalVoiceOrchestration } from "./local-orchestrator";
 import { extractAssistantSummarySync } from "./event-extractor";
+import { detectConversationLocale } from "./conversation-locale";
+import { getVoiceCardCopy } from "@/lib/i18n/voice-card-copy";
 import type { SanitySuggestion } from "./sanity-checker";
 import type { ApmcAlert } from "@/finance/types";
 import type {
@@ -85,6 +87,7 @@ interface VoiceContextValue {
   apmcAlerts: ApmcAlert[];
   sanityWarnings: SanitySuggestion[];
   buyerQuestion: string | null;
+  languageSwitchedLabel: string | null;
   shouldPromptReceiptPhoto: boolean;
   weightCutPct: number;
   latestAssistantReply: string | null;
@@ -121,7 +124,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
 
-  const { locale } = useLocale();
+  const { locale, setLocale } = useLocale();
   const { draft, dispatchEvents, resetDraft } = useTransactionDraft();
   const draftRef = useRef(draft);
   useEffect(() => {
@@ -143,6 +146,8 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
   const [apmcAlerts, setApmcAlerts] = useState<ApmcAlert[]>([]);
   const [sanityWarnings, setSanityWarnings] = useState<SanitySuggestion[]>([]);
   const [buyerQuestion, setBuyerQuestion] = useState<string | null>(null);
+  const [languageSwitchedLabel, setLanguageSwitchedLabel] = useState<string | null>(null);
+  const langToastTimerRef = useRef<number | null>(null);
   const [shouldPromptReceiptPhoto, setShouldPromptReceiptPhoto] =
     useState(false);
   const [weightCutPct, setWeightCutPct] = useState(0);
@@ -282,6 +287,21 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         },
       ]);
 
+      const switchedLocale = detectConversationLocale(content, role, locale);
+      const effectiveLocale = switchedLocale ?? locale;
+      if (switchedLocale) {
+        setLocale(switchedLocale);
+        setLanguageSwitchedLabel(getVoiceCardCopy(switchedLocale).languageBadge);
+        if (typeof window !== "undefined") {
+          if (langToastTimerRef.current) {
+            window.clearTimeout(langToastTimerRef.current);
+          }
+          langToastTimerRef.current = window.setTimeout(() => {
+            setLanguageSwitchedLabel(null);
+          }, 3500);
+        }
+      }
+
       if (role === "user") {
         const applyOrchestrationResult = (data: {
           events?: TransactionEvent[];
@@ -395,7 +415,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           applyOrchestrationResult(
             runLocalVoiceOrchestration({
               transcript: content,
-              locale,
+              locale: effectiveLocale,
               mandiId: getStoredMandiId(),
               draft: draftRef.current,
             })
@@ -408,7 +428,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             transcript: content,
-            locale,
+            locale: effectiveLocale,
             mandiId: getStoredMandiId(),
             draft: draftRef.current,
           }),
@@ -423,7 +443,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
             applyOrchestrationResult(
               runLocalVoiceOrchestration({
                 transcript: content,
-                locale,
+                locale: effectiveLocale,
                 mandiId: getStoredMandiId(),
                 draft: draftRef.current,
               })
@@ -527,7 +547,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         }
       }
     },
-    [clearTranscripts, dispatchEvents, locale, speakText]
+    [clearTranscripts, dispatchEvents, locale, setLocale, speakText]
   );
 
   const startBrowserMicFallback = useCallback((): boolean => {
@@ -1052,6 +1072,7 @@ export function VoiceAgentProvider({ children }: { children: React.ReactNode }) 
         apmcAlerts,
         sanityWarnings,
         buyerQuestion,
+        languageSwitchedLabel,
         shouldPromptReceiptPhoto,
         weightCutPct,
         latestAssistantReply,
